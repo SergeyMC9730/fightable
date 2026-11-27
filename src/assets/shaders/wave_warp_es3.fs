@@ -1,28 +1,14 @@
-﻿#version 320 es
+#version 300 es
 
-// Input vertex attributes (from vertex shader)
-varying vec2 fragTexCoord;
-varying vec4 fragColor;
+precision mediump float;
 
-// Input uniform values
+in vec2 fragTexCoord;
+out vec4 finalColor;
 uniform sampler2D texture0;
-uniform vec4 colDiffuse;
-
-vec2 wave(vec2 p) {
-	float pi = 3.14159;
-
-	float A = 0.15;
-	float w = 10.0 * pi;
-	float t = 30.0 * pi / 180.0;
-	float y = sin(w * p.x + t) * A;
-
-	return vec2(p.x, p.y + y);
-}
 
 void main() {
-	vec2 p = fragTexCoord;
-	vec2 uv = wave(p);
-	vec4 tcolor = texture2D(texture0, uv);
-	
-	gl_FragColor = tcolor;
+    const float pi = 3.14159;
+    vec2 uv = fragTexCoord;
+    uv.y += sin(10.0 * pi * uv.x + pi / 6.0) * 0.15;
+    finalColor = texture(texture0, uv);
 }

@@ -9,6 +9,7 @@
 #include <fightable/state.h>
 #include <fightable/sanitizer.h>
 #include <fightable/storage.h>
+#include <stdlib.h>
 
 void _fMpDrawLobbyBackground(float opacity) {
     opacity = _fSanitizeFloat(opacity, 0.f, 1.f);
@@ -128,17 +129,19 @@ void _fMpCreateLobbyBackground() {
     SetTextureWrap(__state.mp_create_bg1, TEXTURE_WRAP_REPEAT);
     SetTextureWrap(__state.mp_create_bg2, TEXTURE_WRAP_REPEAT);
 
-    char* buffer = (char*)MemAlloc(256);
-    const char* readable = _fStorageGetWritable();
-
-#ifndef GRAPHICS_API_OPENGL_ES3
-    snprintf(buffer, 256, "%s/assets/shaders/wave_warp.fs", readable);
+    // LoadShader supplies raylib's default vertex shader, so use its GLSL version.
+#if defined(GRAPHICS_API_OPENGL_ES3)
+    const char *shader = "assets/shaders/wave_warp_es3.fs";
+#elif defined(GRAPHICS_API_OPENGL_ES2)
+    const char *shader = "assets/shaders/wave_warp_es2.fs";
+#elif defined(GRAPHICS_API_OPENGL_21)
+    const char *shader = "assets/shaders/wave_warp_gl21.fs";
 #else
-    snprintf(buffer, 256, "%s/assets/shaders/wave_warp_es3.fs", readable);
+    const char *shader = "assets/shaders/wave_warp.fs";
 #endif
-    __state.mp_create_wave_shader = LoadShader(NULL, buffer);
-
-    MemFree(buffer);
+    char *shader_path = _fStorageAppend(shader);
+    __state.mp_create_wave_shader = LoadShader(NULL, shader_path);
+    free(shader_path);
 
     __state.mp_lobby_bg = LoadRenderTexture(__state.framebuffer.texture.width, __state.framebuffer.texture.height);
     __state.mp_lobby_bg_ready = 1;
