@@ -18,9 +18,10 @@ void _fConfigSave(struct fconfig* config) {
 	cJSON* fullscreen = cJSON_CreateBool(config->fullscreen_flag);
 	cJSON* volume = cJSON_CreateNumber(config->volume_slider.progress);
 
-	cJSON_AddItemReferenceToObject(main, "vsync", vsync);
-	cJSON_AddItemReferenceToObject(main, "fullscreen", fullscreen);
-	cJSON_AddItemReferenceToObject(main, "volume", volume);
+	cJSON_AddItemToObject(main, "vsync", vsync);
+	cJSON_AddItemToObject(main, "fullscreen", fullscreen);
+	cJSON_AddItemToObject(main, "volume", volume);
+	cJSON_AddBoolToObject(main, "cached_level_renderer", config->cached_level_renderer);
 
 	char* str = cJSON_Print(main);
 	char* buffer = (char*)MemAlloc(2048);
@@ -57,10 +58,15 @@ void _fConfigRead(struct fconfig* config) {
 		config->vsync_flag = vsync->valueint;
 	}
 	if (fullscreen && cJSON_IsBool(fullscreen)) {
-		config->fullscreen_flag = volume->valueint;
+		config->fullscreen_flag = fullscreen->valueint;
 	}
 	if (volume && cJSON_IsNumber(volume)) {
 		config->volume_slider.progress = volume->valuedouble;
+	}
+
+	cJSON* cached = cJSON_GetObjectItem(main, "cached_level_renderer");
+	if (cJSON_IsBool(cached)) {
+		config->cached_level_renderer = cJSON_IsTrue(cached);
 	}
 
 	MemFree(str);
@@ -101,4 +107,10 @@ void _fConfigInit(struct fconfig* config) {
 	btn_fullscreen.flag = config->fullscreen_flag;
 
 	config->fullscreen_btn = btn_fullscreen;
+	config->cached_level_renderer_btn = (struct fsquare_button){
+		.tint = WHITE,
+		.position = { 10, area.y + 35 },
+		.type = SQRBTN_CHECKBOX,
+		.flag = config->cached_level_renderer
+	};
 }

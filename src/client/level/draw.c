@@ -138,11 +138,18 @@ void _fLevelDraw(struct flevel *level, IVector2 initial_pos) {
 
     // TraceLog(LOG_INFO, "%d %d | %f %f | %f %f %f %f", cam_blocks.x, cam_blocks.y, actual_cam.target.x, actual_cam.target.y, area.x, area.y, area.width, area.height);
 
-    if (level->render_crop_area.width * level->render_crop_area.height > 0.f) {
-        BeginScissorMode(level->render_crop_area.x, level->render_crop_area.x, level->render_crop_area.width, level->render_crop_area.height);
+    bool cached = false;
+    if (__state.config.cached_level_renderer && !(player && player->damage_colddown > 0)) {
+        IVector2 offset = {initial_pos.x + (int)area.x, initial_pos.y + (int)area.y};
+        IRectangle viewport = {0, 0, __state.framebuffer.texture.width, __state.framebuffer.texture.height};
+        cached = _fLevelDrawCachedTiles(level, offset, viewport);
     }
 
-    for (unsigned int i = 0; i < level->data_size; i++) {
+    if (level->render_crop_area.width * level->render_crop_area.height > 0.f) {
+        BeginScissorMode(level->render_crop_area.x, level->render_crop_area.y, level->render_crop_area.width, level->render_crop_area.height);
+    }
+
+    for (unsigned int i = 0; !cached && i < level->data_size; i++) {
         struct fblock *obj = level->objects + i;
 
         int _x = initial_pos.x + (obj->base.block_x * tx) + area.x;

@@ -142,6 +142,21 @@ std::vector<ftr_entry> __trStrings = {
         "НАЗАД"
     },
     {
+        "menu.options.vsync",
+        "V-Sync",
+        "Вертикальная синхронизация"
+    },
+    {
+        "menu.options.fullscreen",
+        "Fullscreen",
+        "Полный экран"
+    },
+    {
+        "menu.options.cached_terrain",
+        "Cached terrain",
+        "Кэширование карты"
+    },
+    {
         "mp.lobby.open",
         "Open",
         "ЗАГРУЗИТЬ"

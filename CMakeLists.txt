@@ -421,7 +421,7 @@ set(FIGHTABLE_SRC
     src/client/loader/step12_environment.c
     src/client/etc/nbt_impl.c
     src/client/etc/nbt_helper.c
-    src/client/level/chunk.c
+    src/client/level/chunk.cpp
     src/client/block/array_impl.c
     src/client/singleplayer/sp_lobby.c
     src/client/level/spawn.c

@@ -10,6 +10,9 @@ struct fconfig {
     unsigned char fullscreen_flag;
     struct fsquare_button fullscreen_btn;
     
+    unsigned char cached_level_renderer;
+    struct fsquare_button cached_level_renderer_btn;
+
     struct fslider volume_slider;
 };
 

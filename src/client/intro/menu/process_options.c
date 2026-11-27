@@ -9,30 +9,21 @@
 #include <fightable/state.h>
 #include <fightable/button.h>
 #include <fightable/flags.h>
+#include <fightable/level.h>
 #include <fightable/slider.h>
+#include <fightable/translation.h>
 
 void _fIntroMenuProcessOptions() {
-    int wx = 130;
-    int wy = 52;
-
     int wxx = __state.framebuffer.texture.width;
-    int wyy = __state.framebuffer.texture.height;
-
-    int w = 80;
-
-    IVector2 btncheck_pos = {10, 52};
 
     Color tint = WHITE;
 
-    RLRectangle area = (RLRectangle){btncheck_pos.x + 10 + 2, btncheck_pos.y + 1, w, 10};
+    unsigned char btn_flag = _fButtonDrawSimple("BACK", (IVector2) { (wxx - (3 * __state.tilemap->tile_size.x)) / 2, 105 }, tint, "menu.options.back");
 
-    unsigned char btn_flag = _fButtonDrawSimple("BACK", (IVector2) { (wxx - (3 * __state.tilemap->tile_size.x)) / 2, 94 }, tint, "menu.options.back");
-
-    if (btn_flag || IsKeyPressed(KEY_ESCAPE)) {
+    if (btn_flag || IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACK)) {
         _fConfigSave(&__state.config);
 
         __state.menu_state = INTRO_MENU_BASE_SELECTOR;
-        UnloadTexture(__state.playbtn_container);
 
         return;
     }
@@ -53,7 +44,15 @@ void _fIntroMenuProcessOptions() {
         else SetWindowState(FLAG_VSYNC_HINT);
     }
 
-    DrawTexture(__state.playbtn_container, area.x, area.y, tint);
+    if (_fSquareButtonDraw(&__state.config.cached_level_renderer_btn)) {
+        __state.config.cached_level_renderer = __state.config.cached_level_renderer_btn.flag;
+        if (!__state.config.cached_level_renderer) {
+            _fLevelUnloadCachedTextures();
+        }
+    }
+    _fTranslationQueueTextDraw((IVector2){30, 63}, "menu.options.vsync", 0.55f, WHITE, 1);
+    _fTranslationQueueTextDraw((IVector2){30, 78}, "menu.options.fullscreen", 0.55f, WHITE, 1);
+    _fTranslationQueueTextDraw((IVector2){30, 93}, "menu.options.cached_terrain", 0.55f, WHITE, 1);
 
     _fSliderDraw(&__state.config.volume_slider);
     __state.sound_engine.volume = __state.config.volume_slider.progress;

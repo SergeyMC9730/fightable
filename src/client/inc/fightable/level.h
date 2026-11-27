@@ -42,15 +42,10 @@ struct flevel_registry_entry {
     unsigned int valid;
 };
 
-struct flevel_chunk {
-    RenderTexture2D obj;
-    IVector2 chunk_offset;
-    rsb_array__fblock *blocks;
-};
+struct flevel_render_cache;
 
 RSB_ARRAY_DEF_GEN(struct flevel_light_source, _lls);
 RSB_ARRAY_DEF_GEN(struct flevel_registry_entry, _lre);
-RSB_ARRAY_DEF_GEN(struct flevel_chunk, _lchunk);
 
 struct flevel {
     struct fblock *objects;
@@ -98,7 +93,8 @@ struct flevel {
 
     RLRectangle *hitboxes;
 
-    rsb_array__lchunk *chunks;
+    struct flevel_render_cache *render_cache;
+    bool render_cache_dirty;
 };
 
 struct fLDPResult {
@@ -136,9 +132,11 @@ void _fLevelLightSourceDraw(struct flevel* env, struct flevel_light_source* sour
 struct flevel_registry_entry *_fLevelFindBlockEntry(struct flevel *level, unsigned int unique_block_id);
 struct fblock *_fLevelBlockFromRegistry(struct flevel *level, unsigned int registry_id);
 
-void _fLevelSplitObjectsIntoChunks(struct flevel *level);
-
-void _fChunkDestroy(struct flevel_chunk *chunk);
+void _fLevelClearRenderCache(struct flevel *level);
+void _fLevelUnloadCachedTextures(void);
+bool _fLevelDrawCachedTiles(struct flevel *level, IVector2 offset, IRectangle viewport);
+bool _fLevelDrawCachedMap(struct flevel *level, IRectangle frame, IVector2 *start, struct fLDPResult *result);
+Color _fLevelMapColor(unsigned short id);
 
 void _fLevelPerformBasicSpawn(struct flevel *level, unsigned char full_reset);
 

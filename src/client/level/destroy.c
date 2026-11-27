@@ -12,6 +12,7 @@ void _fLevelDestroy(struct flevel* level, unsigned char level_allocated, unsigne
     if (!level) return;
 
     _fLevelUnloadProcessor(level);
+    _fLevelClearRenderCache(level);
 
     if (level->objects && blocks_allocated) free(level->objects);
     // TODO: FIX MEMORY LEAK

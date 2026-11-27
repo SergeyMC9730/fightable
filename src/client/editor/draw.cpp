@@ -136,6 +136,7 @@ void _fEditorDraw(struct feditor *editor) {
 
         editor->level->objects = editor->render_objects.data();
         editor->level->data_size = editor->render_objects.size();
+        editor->level->render_cache_dirty = true;
         editor->render_objects_dirty = false;
     }
 

@@ -105,6 +105,8 @@ static int _fLevelCompareEntries(const void *left, const void *right) {
 struct flevel* _fLevelLoadFromFile(const char* filename) {
     if (!filename) return NULL;
 
+    TraceLog(LOG_ERROR, "Opening level %s", filename);
+
     FILE *file = fopen(filename, "rb");
     if (!file) {
         TraceLog(LOG_ERROR, "Could not open level %s", filename);
@@ -134,7 +136,7 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
         goto done;
     }
 
-    TraceLog(LOG_ERROR, "Level format version: %d (current: %d)", version, LEVEL_FORMAT_VERSION);
+    TraceLog(LOG_INFO, "Level format version: %d (current: %d)", version, LEVEL_FORMAT_VERSION);
 
     if (version < 2 || version > LEVEL_FORMAT_VERSION) {
         TraceLog(LOG_ERROR, "Level parser cannot process levels outside [v2; v%d] level format revisions", LEVEL_FORMAT_VERSION);
