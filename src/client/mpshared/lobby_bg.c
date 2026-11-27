@@ -24,6 +24,10 @@ void _fMpDrawLobbyBackground(float opacity) {
 		.height = (float)__state.mp_create_bg1.height
 	};
 
+	if (__state.mp_create_time > 60.f) {
+	  __state.mp_create_time = 0;
+	}
+
 	RLRectangle r1 = {
 		.x = -(float)__state.mp_create_time * 10.f,
 		.y = 0,
