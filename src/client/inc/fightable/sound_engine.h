@@ -13,7 +13,12 @@ extern "C" {
 #ifdef IAUDIO_ENGINE
 // do not change these values if you dont know what are you doing
 
+#ifdef TARGET_ANDROID
+// Raylib rounds each stream buffer up to at least one device period.
+#define CHANNEL_BUFFER_SIZE 2048
+#else
 #define CHANNEL_BUFFER_SIZE 480
+#endif
 #define CHANNEL_SAMPLE_RATE 48000
 #endif
 
@@ -93,6 +98,9 @@ enum fae_action {
 };
 
 void _fAudioBegin(struct faudio_engine *engine);
+#ifdef TARGET_ANDROID
+void _fAudioAndroidFilter(void *samples, unsigned int frame_count);
+#endif
 unsigned char _fAudioPlayModule(struct faudio_engine *engine, const char *path);
 void _fAudioStop(struct faudio_engine *engine);
 double _fAudioGetPlayTime(struct faudio_engine *engine);

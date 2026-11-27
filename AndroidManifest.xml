@@ -7,6 +7,8 @@
         android:targetSdkVersion="26"
     />
 
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+
     <uses-permission
         android:name="android.permission.INTERNET"
     />
@@ -17,17 +19,18 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
     />
 
-    <!-- This .apk has no Java code itself, so set hasCode to false. -->
     <application
+        android:appCategory="game"
+        android:isGame="true"
+        android:icon="@drawable/fightable_icon"
         android:debuggable="true"
         android:allowBackup="true"
         android:fullBackupContent="true"
         android:label="Fightable"
-        android:hasCode="false">
+        android:hasCode="true">
 
-        <!-- Our activity is the built-in NativeActivity framework class.
-             This will take care of integrating with our NDK code. -->
-        <activity android:name="android.app.NativeActivity"
+        <activity android:name=".FightableActivity"
+            android:exported="true"
             android:label="Fightable"
             android:configChanges="orientation|keyboardHidden"
             android:screenOrientation="userLandscape"

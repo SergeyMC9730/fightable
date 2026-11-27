@@ -27,6 +27,7 @@ void _ntFileSelectorSetListing(struct nt_file_selector_menu *m) {
     DIR *d = opendir(m->path);
     struct dirent *dir;
 
+    m->has_next_page = false;
     if (d) {
         size_t i = 0;
 
@@ -41,8 +42,6 @@ void _ntFileSelectorSetListing(struct nt_file_selector_menu *m) {
 
         RSBClear_cstr(m->listing);
         RSBClearColor(m->colors);
-
-        int has_prev = 0;
 
         if (m->page >= 1) {
             char *prev_page_str = "[ PREV PAGE ]";
@@ -60,12 +59,11 @@ void _ntFileSelectorSetListing(struct nt_file_selector_menu *m) {
             Color c = YELLOW;
             RSBAddElementColor(m->colors, c);
 
-            has_prev = 1;
         }
 
         int pg_index_max = m->items_per_page * (m->page + 1);
 
-        while (((dir = readdir(d)) != NULL) && i < pg_index_max) {
+        while (i < pg_index_max && (dir = readdir(d)) != NULL) {
             if (i < (m->page * m->items_per_page)) {
                 i++;
 
@@ -114,7 +112,8 @@ void _ntFileSelectorSetListing(struct nt_file_selector_menu *m) {
             i++;
         }
 
-        if (m->listing->len == (m->items_per_page + has_prev)) {
+        m->has_next_page = i == pg_index_max && readdir(d) != NULL;
+        if (m->has_next_page) {
             char *next_page_str = "[ NEXT PAGE ]";
 
             size_t l = strlen(next_page_str) + 1;

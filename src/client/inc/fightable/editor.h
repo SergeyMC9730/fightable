@@ -17,12 +17,20 @@ struct feditor;
 void _fEditorDraw(struct feditor *editor);
 struct feditor *_fEditorCreate();
 struct feditor *_fEditorCreateExt(unsigned char with_file_dialog);
+void _fEditorStart(unsigned char with_file_dialog);
+void _fEditorRequestExit(struct feditor *editor);
+void _fEditorDestroy(struct feditor *editor);
+#ifdef TARGET_ANDROID
+void _fEditorFitAndroidSafeArea(struct feditor *editor);
+#endif
 unsigned char _fEditorContainsId(struct feditor *editor, unsigned short id);
 IVector2 _fEditorGetPosOfFirstId(struct feditor *editor, unsigned short id);
 IVector2 _fEditorGetPosOfFirstIdLvl(struct flevel *level, unsigned short id);
 void _fEditorSwipeCurrentObjects(struct feditor *editor, float swipe_delta);
 unsigned char _fEditorInPlaybackMode(struct feditor *editor);
 void _fEditorPlaceBlock(struct feditor *editor, unsigned short id, IVector2 pos);
+void _fEditorRequestSave(struct feditor *editor);
+void _fEditorDrawPause(struct feditor *editor);
 
 #ifdef __cplusplus
 }

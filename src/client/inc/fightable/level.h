@@ -118,7 +118,7 @@ void _fLevelTriggerGameOver(struct flevel* level);
 
 void _fLevelDestroyEntity(struct flevel* level, struct fentity* entity);
 
-void _fLevelSave(struct flevel* level, const char* filename);
+bool _fLevelSave(const struct flevel* level, const char* filename);
 
 struct flevel* _fLevelLoadFromFile(const char* filename);
 struct flevel* _fLevelLoadFromFileSelector(const char* filename);

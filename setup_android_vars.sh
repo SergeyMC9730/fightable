@@ -1,15 +1,9 @@
 
-if [[ "${ANDROID_SDK_ROOT+x}" = "x" ]]; then
-    echo "using preexisting sdk values"
-    export SDK=$ANDROID_SDK_ROOT
-else
-    echo "using default sdk values"
-    export ANDROID_SDK_ROOT=/usr/lib/android-sdk
-    export SDK=/usr/lib/android-sdk
-fi
+export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/lib/android-sdk}}"
+export SDK="$ANDROID_SDK_ROOT"
 
-export NDK_VERSION=$(ls -1 $ANDROID_SDK_ROOT/ndk 2>/dev/null | sort -V | tail -n1)
-export BUILD_TOOLS_VERSION=$(ls -1 $ANDROID_SDK_ROOT/build-tools 2>/dev/null | sort -V | tail -n1)
+export NDK_VERSION="${ANDROID_NDK_VERSION:-$(ls -1 "$SDK/ndk" 2>/dev/null | sort -V | tail -n1 || true)}"
+export BUILD_TOOLS_VERSION="${ANDROID_BUILD_TOOLS_VERSION:-$(ls -1 "$SDK/build-tools" 2>/dev/null | sort -V | tail -n1 || true)}"
 export NDK=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION
 export NDK_ROOT=$NDK
 

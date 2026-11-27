@@ -11,6 +11,7 @@
 #include <fightable/renderer.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <fightable/state.h>
 #include <sys/types.h>
 
@@ -19,7 +20,7 @@
 void _fTextInputUpdateSelection(struct ftext_input *input);
 
 unsigned int _fTextInputIsRestricted(struct ftext_input *input, const char *c) {
-    return input != NULL && c != NULL && input->restricted != NULL && strstr(c, input->restricted) != NULL;
+    return input != NULL && c != NULL && input->restricted != NULL && strstr(input->restricted, c) != NULL;
 }
 
 void _fTextInputAppendCodepoint(struct ftext_input *input, int codepoint) {
@@ -28,16 +29,16 @@ void _fTextInputAppendCodepoint(struct ftext_input *input, int codepoint) {
     int utf_size = 0;
     const char *utf_char = CodepointToUTF8(codepoint, &utf_size);
 
-    if (!utf_char || utf_char <= 0 || _fTextInputIsRestricted(input, utf_char)) {
+    if (!utf_char || utf_size <= 0 || _fTextInputIsRestricted(input, utf_char)) {
         return;
     }
-    if (input->characters_entered >= input->max_characters || strlen(input->buffer) + utf_size >= (input->buffer_length - 1)) {
+    if (input->characters_entered >= input->max_characters || strlen(input->buffer) + utf_size >= input->buffer_length) {
         return;
     }
 
     unsigned int o = _fGetUtf8ByteOffset(input->buffer, input->pointer_char_index);
     char *offset = input->buffer + o;
-    memmove(offset + utf_size, offset, input->buffer_length - utf_size);
+    memmove(offset + utf_size, offset, strlen(offset) + 1);
     memcpy(offset, utf_char, utf_size);
 
     input->buffer[input->buffer_length - 1] = 0;
@@ -65,7 +66,7 @@ void _fTextInputPopChar(struct ftext_input *input) {
 
     TraceLog(LOG_INFO, "%s", symbol);
 
-    memmove(offset, offset + utf_size, input->buffer_length - utf_size);
+    memmove(offset, offset + utf_size, strlen(offset + utf_size) + 1);
 
     input->characters_entered--;
     input->pointer_char_index--;
@@ -112,10 +113,49 @@ void _fTextInputUpdate(struct ftext_input *input) {
         input->pointer_pos.x = 0;
     }
 
+#ifdef TARGET_ANDROID
+    if (input->android_editing) {
+        char *text = NULL;
+        int cursor = 0;
+        if (!_fTextInputAndroidPoll(input, &text, &cursor)) return;
+        input->android_editing = false;
+        input->selected = false;
+        if (text) {
+            input->buffer[0] = 0;
+            input->characters_entered = 0;
+            input->pointer_char_index = 0;
+            input->pointer_pos.x = 0;
+            for (const char *next = text; *next;) {
+                int size = 0;
+                int codepoint = GetCodepointNext(next, &size);
+                _fTextInputAppendCodepoint(input, codepoint);
+                next += size;
+            }
+            if (cursor >= 0 && (unsigned int)cursor < input->characters_entered) {
+                input->pointer_char_index = cursor;
+                char *end = input->buffer + _fGetUtf8ByteOffset(input->buffer, cursor);
+                char saved = *end;
+                *end = 0;
+                input->pointer_pos.x = MeasureTextEx(input->rl_font, input->buffer,
+                                                     input->rl_size, input->rl_spacing).x;
+                *end = saved;
+            }
+            _fTextInputUpdateLabel(input);
+            free(text);
+        }
+    }
+#endif
+
     Vector2 mouse = _fGetMousePosOverlay();
 
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         input->selected = CheckCollisionPointRec(mouse, input->box);
+#ifdef TARGET_ANDROID
+        if (input->selected && !input->locked) {
+            input->android_editing = _fTextInputAndroidOpen(input);
+            if (input->android_editing) return;
+        }
+#endif
     }
 
     if (!input->selected) return;
@@ -229,6 +269,9 @@ void _fTextInputRenderText(struct ftext_input *input) {
 void _fTextInputDestroy(struct ftext_input *input) {
     if (!input) return;
 
+#ifdef TARGET_ANDROID
+    _fTextInputAndroidForget(input);
+#endif
     MemFree(input->buffer);
     if (input->rendered_text) _fMultilineTextInstanceDestroy(input->rendered_text);
 
@@ -261,12 +304,16 @@ void _fTextInputUpdateSelection(struct ftext_input *input) {
 void _fTextInputLock(struct ftext_input *input) {
     if (!input) return;
 
+#ifdef TARGET_ANDROID
+    _fTextInputAndroidForget(input);
+    input->android_editing = false;
+#endif
     input->locked = 1;
-    _fTextInputUpdateSelection(input);
+    _fTextInputUpdateLabel(input);
 }
 void _fTextInputUnlock(struct ftext_input *input) {
     if (!input) return;
 
     input->locked = 0;
-    _fTextInputUpdateSelection(input);
+    _fTextInputUpdateLabel(input);
 }

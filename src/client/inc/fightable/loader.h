@@ -18,7 +18,7 @@ unsigned char _fLoaderClose();
 unsigned char _fLoaderDraw();
 
 void _fLoaderMainPrepareRng();
-void _fLoaderMainPrepareStorage();
+bool _fLoaderMainPrepareStorage(void);
 void _fLoaderMainPrepareNetworking();
 void _fLoaderMainPrepareLogging();
 void _fLoaderMainPrepareAudio();
@@ -26,10 +26,10 @@ int _fLoaderMainPrepareValidFps();
 void _fLoaderMainPrepareWindow();
 Vector2 _fLoaderMainPrepareUi(Vector2 *win_sz, Vector2 *actual_sz, Vector2 *editor_sz);
 void _fLoaderMainProcessAssets(struct ftilemap *tilemapA, struct ftilemap *tilemapB);
-void _fLoaderMainProcessArguments(Vector2 *win_sz, Vector2 *actual_sz, Vector2 *editor_sz, unsigned int argc, char **argv, Vector2 *ui_scaling);
+bool _fLoaderMainProcessArguments(Vector2 *editor_sz, unsigned int argc, char **argv, Vector2 *ui_scaling);
 void _fLoaderMainTweakUiSettings(Vector2 *actual_sz, Vector2 *editor_sz);
-void _fLoaderMainPrepareEnvironment(Vector2 *actual_sz, Vector2 *win_sz, Vector2 *ui_scaling);
-void _fLoaderMainLoadAssets();
+void _fLoaderMainPrepareEnvironment(Vector2 *actual_sz, Vector2 *win_sz, Vector2 *ui_scaling, bool start_editor);
+bool _fLoaderMainLoadAssets(void);
 
 #ifdef __cplusplus
 }

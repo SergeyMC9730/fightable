@@ -8,6 +8,7 @@
 void _fEditorPlaceBlock(struct feditor *editor, unsigned short id, IVector2 pos) {
     if (!editor || editor->in_edit_mode) return;
 
+    editor->render_objects_dirty = true;
     auto block = _fBlockFromId(id);
 
     int layer_id = editor->current_layer;

@@ -1,4 +1,3 @@
-
 //          Sergei Baigerov 2024 - 2026.
 // Distributed under the Boost Software License, Version 1.0.
 //    (See accompanying file LICENSE.txt or copy at
@@ -6,108 +5,149 @@
 
 #ifdef TARGET_ANDROID
 
+#include <fightable/filesystem.h>
 #include <fightable/loader.h>
+#include <fightable/state.h>
 #include <android/asset_manager.h>
 #include <android_native_app_glue.h>
-#include <fightable/storage.h>
-#include <fightable/state.h>
-#include <fightable/filesystem.h>
+#include <errno.h>
+#include <limits.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
 
-unsigned char _fLoaderMainCopyFromApk(const char *asset_path, const char *dest_path) {
-    TraceLog(LOG_ERROR, "[LOADER ANDROID] Copying data from %s to %s", asset_path, dest_path);
+#define ASSET_MANIFEST "fightable-assets.list"
+#define ASSET_STAMP "assets/.fightable-assets.list"
 
-    if (!__state.system || !__state.system->activity) {
-        TraceLog(LOG_ERROR, "[LOADER ANDROID] Android context is not loaded");
-        return 0;
+static unsigned char *_fLoaderAndroidReadFile(const char *path, int *size) {
+    *size = 0;
+    FILE *file = fopen(path, "rb");
+    if (!file) return NULL;
+
+    unsigned char *data = NULL;
+    if (fseek(file, 0, SEEK_END) == 0) {
+        long length = ftell(file);
+        if (length >= 0 && length < INT_MAX && fseek(file, 0, SEEK_SET) == 0) {
+            data = MemAlloc((unsigned int)length + 1);
+            if (data && fread(data, 1, length, file) == (size_t)length) {
+                data[length] = 0;
+                *size = (int)length;
+            } else if (data) {
+                MemFree(data);
+                data = NULL;
+            }
+        }
+    }
+    fclose(file);
+    return data;
+}
+
+static char *_fLoaderAndroidReadText(const char *path) {
+    int size;
+    return (char *)_fLoaderAndroidReadFile(path, &size);
+}
+
+static bool _fLoaderAndroidWriteFile(const char *path, void *data, int size) {
+    if (size < 0) return false;
+    FILE *file = fopen(path, "wb");
+    if (!file) return false;
+    bool complete = fwrite(data, 1, size, file) == (size_t)size;
+    return fclose(file) == 0 && complete;
+}
+
+static bool _fLoaderAndroidWriteText(const char *path, const char *text) {
+    return _fLoaderAndroidWriteFile(path, (void *)text, strlen(text));
+}
+
+static bool _fLoaderAndroidPrepareAsset(AAssetManager *manager, const char *name, bool current) {
+    char path[PATH_MAX];
+    char temporary[PATH_MAX];
+    if (snprintf(path, sizeof(path), "assets/%s", name) >= sizeof(path) ||
+        snprintf(temporary, sizeof(temporary), "%s.tmp", path) >= sizeof(temporary)) return false;
+
+    if (current && FileExists(path)) return true;
+
+    char *separator = strrchr(path, '/');
+    *separator = 0;
+    _fFsDirectoryCreate(path);
+    *separator = '/';
+
+    AAsset *asset = AAssetManager_open(manager, name, AASSET_MODE_STREAMING);
+    if (!asset) return false;
+
+    bool complete = false;
+    FILE *file = fopen(temporary, "wb");
+    if (file) {
+        char buffer[8192];
+        int count;
+        while ((count = AAsset_read(asset, buffer, sizeof(buffer))) > 0) {
+            if (fwrite(buffer, 1, count, file) != (size_t)count) break;
+        }
+        complete = fclose(file) == 0 && count == 0 && rename(temporary, path) == 0;
+        if (!complete) unlink(temporary);
+    }
+    AAsset_close(asset);
+    return complete;
+}
+
+bool _fLoaderMainLoadAssets(void) {
+    AAssetManager *manager = __state.system->activity->assetManager;
+    AAsset *manifest = manager ? AAssetManager_open(manager, ASSET_MANIFEST, AASSET_MODE_BUFFER) : NULL;
+    if (!manifest) {
+        TraceLog(LOG_ERROR, "[ANDROID] Missing APK asset manifest: %s", ASSET_MANIFEST);
+        return false;
     }
 
-    AAssetManager* mgr = __state.system->activity->assetManager;
-    if (!mgr) {
-        TraceLog(LOG_ERROR, "[LOADER ANDROID] Asset Manager is not loaded");
-        return 0;
-    }
+    const char *contents = AAsset_getBuffer(manifest);
+    off_t size = AAsset_getLength(manifest);
+    bool complete = false;
+    if (contents && size > 0 && size < INT_MAX) {
+        int installed_size;
+        unsigned char *installed = _fLoaderAndroidReadFile(ASSET_STAMP, &installed_size);
+        bool current = installed && installed_size == size && memcmp(installed, contents, size) == 0;
+        if (installed) MemFree(installed);
 
-    AAssetDir* dir = AAssetManager_openDir(mgr, asset_path);
-    if (!dir) {
-        TraceLog(LOG_ERROR, "[LOADER ANDROID] Cannot open asset directory %s", asset_path);
-        return 0;
-    }
-
-    const char* filename;
-    int success = 1;
-
-    char *src_full = (char *)malloc(512);
-    char *dest_full = (char *)malloc(512);
-
-    while ((filename = AAssetDir_getNextFileName(dir)) != NULL) {
-        snprintf(src_full, 512, "%s/%s", asset_path, filename);
-        snprintf(dest_full, 512, "%s/%s", dest_path, filename);
-
-        AAsset* asset = AAssetManager_open(mgr, src_full, AASSET_MODE_BUFFER);
-
-        if (asset) {
-            void *data = AAsset_getBuffer(asset);
-            off_t size = AAsset_getLength(asset);
-
-            FILE *dest_file = fopen(dest_full, "wb");
-            if (dest_file) {
-                size_t written = fwrite(data, 1, size, dest_file);
-                if (written == size) {
-                    TraceLog(LOG_INFO, "[LOADER ANDROID] Copied asset from %s to %s (%ld bytes)", src_full, dest_full, size);
-                } else {
-                    TraceLog(LOG_ERROR, "[LOADER ANDROID] Failed to write %s", dest_full);
-                    success = 0;
+        if (current || unlink(ASSET_STAMP) == 0 || errno == ENOENT) {
+            complete = true;
+            const char *line = contents;
+            const char *end = contents + size;
+            while (line < end) {
+                const char *newline = memchr(line, '\n', end - line);
+                // Each row contains a SHA-256 digest, a space, and an APK-relative path.
+                if (!newline || newline - line <= 65 || line[64] != ' ' ||
+                    newline - line - 65 >= PATH_MAX) {
+                    TraceLog(LOG_ERROR, "[ANDROID] Invalid APK asset manifest");
+                    complete = false;
+                    break;
                 }
-                fclose(dest_file);
-            } else {
-                TraceLog(LOG_ERROR, "[LOADER ANDROID] Cannot create destination file %s", dest_full);
-                success = 0;
+                char name[PATH_MAX];
+                size_t length = newline - line - 65;
+                memcpy(name, line + 65, length);
+                name[length] = 0;
+                if (!_fLoaderAndroidPrepareAsset(manager, name, current)) {
+                    TraceLog(LOG_ERROR, "[ANDROID] Failed to extract APK asset: %s", name);
+                    complete = false;
+                    break;
+                }
+                line = newline + 1;
             }
-
-            AAsset_close(asset);
-        } else {
-            char *sub_asset_path = (char *)malloc(512);
-            char *sub_dest_path = (char *)malloc(512);
-
-            snprintf(sub_asset_path, 512, "%s/%s", asset_path, filename);
-            snprintf(sub_dest_path, 512, "%s/%s", dest_path, filename);
-
-            _fFsDirectoryCreate(sub_dest_path);
-
-            if (!_fLoaderMainCopyFromApk(sub_asset_path, sub_dest_path)) {
-                success = 0;
+            if (complete && !current) {
+                complete = _fLoaderAndroidWriteFile(ASSET_STAMP ".tmp", (void *)contents, (int)size) &&
+                           rename(ASSET_STAMP ".tmp", ASSET_STAMP) == 0;
             }
-
-            free(sub_asset_path);
-            free(sub_dest_path);
         }
     }
 
-    AAssetDir_close(dir);
-
-    free(src_full);
-    free(dest_full);
-
-    return success;
-}
-
-void _fLoaderMainLoadAssets() {
-    TraceLog(LOG_INFO, "[LOADER ANDROID] Android specific loader welcomes you");
-
-    const char* writable = _fStorageGetWritable();
-    char *assets_dest = (char *)malloc(512);
-    snprintf(assets_dest, 512, "%s/assets", writable);
-
-    TraceLog(LOG_INFO, "[LOADER ANDROID] Copying assets from APK to %s", assets_dest);
-
-    if (!_fFsDirectoryCreate(assets_dest)) {
-        TraceLog(LOG_ERROR, "[LOADER ANDROID] Failed to create assets directory");
-        free(assets_dest);
-        return;
+    AAsset_close(manifest);
+    if (complete) {
+        SetLoadFileDataCallback(_fLoaderAndroidReadFile);
+        SetLoadFileTextCallback(_fLoaderAndroidReadText);
+        SetSaveFileDataCallback(_fLoaderAndroidWriteFile);
+        SetSaveFileTextCallback(_fLoaderAndroidWriteText);
+    } else {
+        TraceLog(LOG_ERROR, "[ANDROID] Could not prepare bundled assets");
     }
-
-    _fLoaderMainCopyFromApk("assets", assets_dest);
-    free(assets_dest);
+    return complete;
 }
 
 #endif

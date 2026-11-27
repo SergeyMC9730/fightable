@@ -8,6 +8,19 @@
 #include <fightable/renderer.h>
 #include <fightable/state.h>
 
+RLRectangle _fGetTextureDestination(Texture2D texture) {
+    RLRectangle area = __state.presentation_area;
+    float scale = area.height / texture.height;
+#ifdef TARGET_ANDROID
+    float fit_width = area.width / texture.width;
+    if (fit_width < scale) scale = fit_width;
+#endif
+    float width = texture.width * scale;
+    float height = texture.height * scale;
+    return (RLRectangle){area.x + (int)((area.width - width) / 2),
+                         area.y + (int)((area.height - height) / 2), width, height};
+}
+
 Vector2 _fPosScreenToFramebuffer(Vector2 pos) {
     pos.x /= __state.window_scale;
     pos.y /= __state.window_scale;

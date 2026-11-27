@@ -90,6 +90,11 @@ RLRectangle _fRectFramebufferToOverlay(RLRectangle rect);
 
 Vector2 _fGetMousePosPix();
 Vector2 _fGetMousePosOverlay();
+RLRectangle _fGetTextureDestination(Texture2D texture);
+
+#ifdef TARGET_ANDROID
+RLRectangle _fAndroidGetSafeArea(Vector2 render_size);
+#endif
 
 // check if function has been runned inside the renderer thread
 unsigned char _ntRendererInThread();

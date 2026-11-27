@@ -41,6 +41,12 @@ struct nt_file_selector_menu {
 
     int items_per_page;
     int page;
+    bool has_next_page;
+
+    bool touch_active;
+    bool touch_moved;
+    Vector2 touch_start;
+    Vector2 touch_last;
 
     // only allows files with specified file formarts
     rsb_array__cstr *wanted_fileformats;

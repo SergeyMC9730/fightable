@@ -13,11 +13,13 @@
 #include <fightable/slider.h>
 
 #include <map>
+#include <string>
 #include <vector>
 
 #include <PerlinNoise.hpp>
 
 struct feditor;
+struct ftext_input;
 
 template<unsigned int pages>
 class feditor_panel {
@@ -39,6 +41,16 @@ public:
 struct feditor {
     std::vector<std::map<int, std::map<int, fblock>>> objects = {};
     std::vector<fblock> render_objects = {};
+    bool render_objects_dirty = true;
+    Vector2 last_pointer_position = {};
+    bool pointer_started_on_canvas = false;
+    bool paused = false;
+    ftext_input *filename_input = nullptr;
+    std::string save_path;
+    const char *save_error = nullptr;
+    RenderTexture2D menu_framebuffer = {};
+    RenderTexture2D menu_overlay = {};
+    Vector2 menu_window_size = {};
 
     fblock_listing block_listing = {};
     unsigned short current_block_id = 0;
@@ -76,3 +88,4 @@ struct feditor {
 
     siv::PerlinNoise perlin = {};
 };
+

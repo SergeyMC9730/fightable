@@ -38,6 +38,7 @@ void _ntUnloadFileSelector(struct nt_file_selector_menu *menu) {
     if (menu->wanted_fileformats) RSBDestroy_cstr(menu->wanted_fileformats);
     if (menu->colors) RSBDestroyColor(menu->colors);
 
+    free((char *)menu->path);
     free(menu);
 
     return;

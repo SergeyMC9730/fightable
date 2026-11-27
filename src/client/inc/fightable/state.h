@@ -128,6 +128,7 @@ struct fightable_state {
     double window_scale;
 
     Vector2 base_game_size;
+    RLRectangle presentation_area;
     Vector2 editor_size;
     Vector2 initial_game_size;
 

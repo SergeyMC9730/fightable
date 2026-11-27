@@ -3,9 +3,11 @@
 #include <fightable/block.h>
 #include <fightable/block_library.h>
 #include <fightable/nbt_tools.h>
+#include <climits>
+#include <filesystem>
 
-void _fLevelSave(struct flevel* level, const char* filename) {
-    if (!level || !level->objects || !filename) return;
+bool _fLevelSave(const struct flevel* level, const char* filename) {
+    if (!level || (level->data_size && !level->objects) || !filename) return false;
 
     std::vector<uint8_t> output;
     unsigned int valid_blocks = 0;
@@ -63,6 +65,7 @@ void _fLevelSave(struct flevel* level, const char* filename) {
 
             GenericTools::addVectors(&output, GenericTools::valueToVector((unsigned int)write_stream.size));
             GenericTools::addVectors(&output, GenericTools::arrayToVector(write_stream.buffer, write_stream.size));
+            NBT_FREE(write_stream.buffer);
         }
 
         // for (unsigned int i = 0; i < level->block_entries->len; i++) {
@@ -127,8 +130,10 @@ void _fLevelSave(struct flevel* level, const char* filename) {
         // }
     }
 
-    TraceLog(LOG_INFO, "Output size: %d bytes", output.size());
-
-    if (output.size() == 0) return;
-    SaveFileData(filename, output.data(), output.size());
+    if (output.size() > INT_MAX) return false;
+    const int size = static_cast<int>(output.size());
+    TraceLog(LOG_INFO, "Output size: %d bytes", size);
+    if (!SaveFileData(filename, output.data(), size)) return false;
+    std::error_code error;
+    return std::filesystem::file_size(filename, error) == output.size() && !error;
 }

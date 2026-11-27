@@ -40,7 +40,7 @@ void _fIntroDraw() {
         _fIntroInit();
     }
 
-    if (!__dbg_continue) {
+    if (!__dbg_continue && __state.song_id != -1) {
         // _fTextDraw(&__state.text_manager, "enter to continue", (IVector2){1, 20}, YELLOW, 1);
 
         return;

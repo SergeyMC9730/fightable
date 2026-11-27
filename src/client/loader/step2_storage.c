@@ -10,24 +10,23 @@
 #include <fightable/loader.h>
 #include <stdlib.h>
 
-void _fLoaderMainPrepareStorage() {
+bool _fLoaderMainPrepareStorage(void) {
     TraceLog(LOG_INFO, "[LOADER] Preparing writable storage directory");
-    _fStoragePrepareWritable();
 
-#ifndef TARGET_ANDROID
-    char *assets_dir = "assets";
-#else
-    char *assets_dir = ".";
-#endif
-    char *new_assets = _fStorageAppend("assets");
-
-    TraceLog(LOG_INFO, "[LOADER] Copying game assets (%s to %s)", assets_dir, new_assets);
-    _fFsDirectoryCopy(assets_dir, new_assets);
 #ifdef TARGET_ANDROID
-    TraceLog(LOG_INFO, "[LOADER] Using Asset Manager to copy the assets");
-    _fLoaderMainLoadAssets();
-#endif
+    const char *writable = _fStorageGetWritable();
+    if (!writable || !ChangeDirectory(writable)) {
+        TraceLog(LOG_ERROR, "[ANDROID] Cannot open app-private storage");
+        return false;
+    }
+    return _fLoaderMainLoadAssets();
+#else
+    _fStoragePrepareWritable();
+    char *new_assets = _fStorageAppend("assets");
+    TraceLog(LOG_INFO, "[LOADER] Copying game assets (assets to %s)", new_assets);
+    _fFsDirectoryCopy("assets", new_assets);
     ChangeDirectory(_fStorageGetWritable());
-
     free(new_assets);
+    return true;
+#endif
 }

@@ -6,6 +6,7 @@
 
 #include <fightable/tilemap.h>
 #include <fightable/init.h>
+#include <fightable/editor.h>
 #include <fightable/loader.h>
 #include <fightable/state.h>
 #include <stdio.h>
@@ -38,15 +39,16 @@ void _fInit(int argc, char **argv, struct fightable_init_data *data) {
     Vector2 editor_sz = {255 / (5.f / (float)UI_SCALE), 0};
 
     _fLoaderMainPrepareLogging();
-    _fLoaderMainPrepareStorage();
+    if (!_fLoaderMainPrepareStorage()) return;
     _fLoaderMainPrepareNetworking();
     _fLoaderMainPrepareAudio();
     _fLoaderMainPrepareWindow();
     Vector2 ui_scaling = _fLoaderMainPrepareUi(&win_sz, &actual_sz, &editor_sz);
     _fLoaderMainProcessAssets(&__tilemap, &__tilemap2);
-    _fLoaderMainProcessArguments(&win_sz, &actual_sz, &editor_sz, argc, argv, &ui_scaling);
+    bool start_editor = _fLoaderMainProcessArguments(&editor_sz, argc, argv, &ui_scaling);
     _fLoaderMainTweakUiSettings(&actual_sz, &editor_sz);
-    _fLoaderMainPrepareEnvironment(&actual_sz, &win_sz, &ui_scaling);
+    _fLoaderMainPrepareEnvironment(&actual_sz, &win_sz, &ui_scaling, start_editor);
+    if (start_editor) _fEditorStart(0);
 
     data->close = _fLoaderClose;
     data->draw = _fLoaderDraw;

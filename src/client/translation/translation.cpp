@@ -47,6 +47,36 @@ std::vector<ftr_entry> __trStrings = {
         "СОХРАНИТЬ"
     },
     {
+        "editor.pause",
+        "Pause",
+        "ПАУЗА"
+    },
+    {
+        "editor.paused",
+        "Editor paused",
+        "Редактор на паузе"
+    },
+    {
+        "editor.filename",
+        "Level filename",
+        "Имя файла уровня"
+    },
+    {
+        "editor.filename_required",
+        "Enter a filename",
+        "Введите имя файла"
+    },
+    {
+        "editor.filename_exists",
+        "Filename already exists",
+        "Файл уже существует"
+    },
+    {
+        "notification.editor.save_failed",
+        "Could not save level",
+        "Не удалось сохранить уровень"
+    },
+    {
         "editor.edit",
         "Edit",
         "РЕДАКТ."

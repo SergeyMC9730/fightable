@@ -13,6 +13,9 @@ Vector2 _fLoaderMainPrepareUi(Vector2 *win_sz, Vector2 *actual_sz, Vector2 *edit
 
     __state.window_scale = UI_SCALE;
     Vector2 ui_scaling = GetWindowScaleDPI();
+#ifdef TARGET_ANDROID
+    if (ui_scaling.x <= 0 || ui_scaling.y <= 0) ui_scaling = (Vector2){1, 1};
+#endif
 
     actual_sz->x *= ui_scaling.x;
     actual_sz->y *= ui_scaling.y;
@@ -22,7 +25,6 @@ Vector2 _fLoaderMainPrepareUi(Vector2 *win_sz, Vector2 *actual_sz, Vector2 *edit
 
 #ifdef TARGET_ANDROID
     __state.initial_game_size = *win_sz;
-    *actual_sz = (Vector2){0, 0};
     __state.ui_mode = PU_MOBILE;
 #else
     __state.initial_game_size = *actual_sz;

@@ -17,6 +17,7 @@
 #include <fightable/singleplayer.h>
 
 void _fDrawFileSelector(void *unused);
+void _fUpdateFileSelector(void);
 
 void _fDraw() {
 #ifndef _DISABLE_MP_SERVER_
@@ -25,22 +26,14 @@ void _fDraw() {
 
     ClearBackground(BLACK);
 
-    unsigned char fs_should_skip = 0;
     if (__state.current_search_menu) {
-        if (IsKeyPressed(KEY_ESCAPE)) {
-            __state.current_search_menu->callback(__state.current_search_menu, NULL);
-            _fCloseFileSelector();
-        } else {
-            _ntUpdateFileSelector(__state.current_search_menu);
-
-            renderer_event_t ev;
-            ev.user = NULL;
+        _fUpdateFileSelector();
+        if (__state.current_search_menu) {
+            renderer_event_t ev = {0};
             ev.callback = _fDrawFileSelector;
-
             _fScheduleOverlayFunc(ev);
-
-            return;
         }
+        return;
     }
 
     if (__state.intro_can_continue) {

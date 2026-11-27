@@ -15,6 +15,7 @@
 #include <fightable/button.h>
 #include <stdio.h>
 #include <cmath>
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <fightable/renderer.h>
@@ -27,8 +28,39 @@
 #include <fightable/translation.h>
 
 #define MAX_BUTTON_PAGES 2
+#define EDITOR_SIDEBAR_WIDTH 51
+
+static void change_layer(feditor *editor, int step) {
+    int layer = std::clamp(editor->current_layer + step, -1, 0xFFFF);
+    if (layer == editor->current_layer) return;
+    editor->current_layer = layer;
+    if (layer >= 0 && editor->objects.size() <= (size_t)layer) {
+        editor->objects.resize(layer + 1);
+    }
+    editor->render_objects_dirty = true;
+}
 
 void _fEditorDraw(struct feditor *editor) {
+    if (editor->paused) {
+        _fEditorDrawPause(editor);
+        return;
+    }
+
+    const int sidebar_left = __state.framebuffer.texture.width - EDITOR_SIDEBAR_WIDTH;
+    const int pause_x = sidebar_left - _fButtonMeasureSizeSimple("Pause") - 4;
+    Vector2 mouse_pos = _fGetMousePosPix();
+    const bool over_pause = !editor->should_playback &&
+        CheckCollisionPointRec(mouse_pos, {(float)pause_x, 5,
+                                             (float)_fButtonMeasureSizeSimple("Pause"), 7});
+
+    if (!editor->should_playback &&
+        (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACK) ||
+         (over_pause && !editor->pointer_started_on_canvas && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)))) {
+        editor->paused = true;
+        editor->pointer_started_on_canvas = false;
+        return;
+    }
+
     std::optional<fblock> selected_object = std::nullopt;
     bool mouse_out_of_bounds = false;
 
@@ -38,19 +70,9 @@ void _fEditorDraw(struct feditor *editor) {
         editor->swipe_enabled = 0;
     }
 
-    if (IsKeyPressed(KEY_LEFT)) {
-        editor->current_layer--;
-        if (editor->current_layer < -1) editor->current_layer = -1;
-    }
-    else if (IsKeyPressed(KEY_RIGHT)) {
-        editor->current_layer++;
-        if (editor->current_layer > 0xFFFF) editor->current_layer = 0xFFFF;
-    }
-
-    if (editor->current_layer >= 0) {
-        while (editor->objects.size() <= (editor->current_layer + 1)) {
-            editor->objects.push_back({});
-        }
+    if (!editor->should_playback) {
+        if (IsKeyPressed(KEY_LEFT)) change_layer(editor, -1);
+        if (IsKeyPressed(KEY_RIGHT)) change_layer(editor, 1);
     }
 
     editor->level->in_workbench_mode = ~editor->should_playback;
@@ -77,6 +99,9 @@ void _fEditorDraw(struct feditor *editor) {
         float delta_speed = delta * speed;
 
         editor->level->camera = editor->camera;
+    }
+
+    if (editor->render_objects_dirty && editor->should_process_interactions && !editor->should_display_selector) {
         editor->render_objects.clear();
         if (editor->current_layer < 0) {
             int l = 0;
@@ -95,7 +120,7 @@ void _fEditorDraw(struct feditor *editor) {
             }
         }
         else {
-            if (editor->objects.size() > (editor->current_layer + 1)) {
+            if (editor->objects.size() > (size_t)editor->current_layer) {
                 for (auto& [x, ys] : editor->objects[editor->current_layer]) {
                     for (auto& [y, _obj] : ys) {
                         _obj.base.block_x = x;
@@ -110,10 +135,16 @@ void _fEditorDraw(struct feditor *editor) {
 
         editor->level->objects = editor->render_objects.data();
         editor->level->data_size = editor->render_objects.size();
+        editor->render_objects_dirty = false;
     }
 
     if (!editor->should_playback) {
+#ifdef TARGET_ANDROID
+        editor->level->render_crop_area = {0, 0, (float)sidebar_left,
+                                           (float)__state.framebuffer.texture.height};
+#else
         editor->level->render_crop_area = { 0, 0, 800 / (float)UI_SCALE, 600 / (float)UI_SCALE};
+#endif
     }
     else {
         editor->level->render_crop_area = { 0, 0, 0, 0 };
@@ -127,7 +158,16 @@ void _fEditorDraw(struct feditor *editor) {
     bouncing_color.a = (unsigned char)(std::max(0.f, std::min(v, 255.f)));
 
 
-    Vector2 mouse_pos = _fGetMousePosPix();
+    Vector2 pointer_delta = GetMouseDelta();
+    if (__state.ui_mode == PU_MOBILE) {
+        // Raylib keeps the last Android motion delta until another touch event.
+        Vector2 pointer = GetMousePosition();
+        pointer_delta = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? Vector2{} : Vector2{
+            pointer.x - editor->last_pointer_position.x,
+            pointer.y - editor->last_pointer_position.y
+        };
+        editor->last_pointer_position = pointer;
+    }
 
     // printf("b\n");
 
@@ -146,7 +186,8 @@ void _fEditorDraw(struct feditor *editor) {
         float tx = editor->level->tilemap->tile_size.x;
         float ty = editor->level->tilemap->tile_size.y;
 
-        if (mouse_pos.x > ((__state.framebuffer.texture.width) - 51) || mouse_pos.x < 0) {
+        if (mouse_pos.x >= sidebar_left || mouse_pos.x < 0 || mouse_pos.y < 0 ||
+            mouse_pos.y >= __state.framebuffer.texture.height || over_pause) {
             mouse_out_of_bounds = true;
         }
 
@@ -206,11 +247,14 @@ void _fEditorDraw(struct feditor *editor) {
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT && !mouse_out_of_bounds && editor->in_edit_mode && editor->swipe_enabled)) {
             editor->edit_selection = {m_world_pos.x, m_world_pos.y, 1, 1};
         }
-        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            editor->pointer_started_on_canvas = !mouse_out_of_bounds;
+        }
+        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && editor->pointer_started_on_canvas) {
             if (editor->in_edit_mode && editor->swipe_enabled) {
-                Vector2 mdelta = GetMouseDelta();
+                Vector2 mdelta = pointer_delta;
 
-                if (mdelta.x * mdelta.y != 0.f) {
+                if (mdelta.x != 0.f || mdelta.y != 0.f) {
                     editor->holded_previosly = 1;
                 }
 
@@ -225,9 +269,9 @@ void _fEditorDraw(struct feditor *editor) {
                 if (editor->swipe_enabled) {
                     _fEditorPlaceBlock(editor, editor->current_block_id, selected_block_pos);
                 } else {
-                    Vector2 mdelta = GetMouseDelta();
+                    Vector2 mdelta = pointer_delta;
 
-                    if (mdelta.x * mdelta.y != 0.f) {
+                    if (mdelta.x != 0.f || mdelta.y != 0.f) {
                         editor->holded_previosly = 1;
                     }
 
@@ -239,9 +283,11 @@ void _fEditorDraw(struct feditor *editor) {
                 }
             }
         }
-        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && !editor->swipe_enabled && !editor->holded_previosly && !mouse_out_of_bounds) {
+        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && editor->pointer_started_on_canvas &&
+            !editor->swipe_enabled && !editor->holded_previosly && !mouse_out_of_bounds) {
             _fEditorPlaceBlock(editor, editor->current_block_id, selected_block_pos);
         }
+        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) editor->pointer_started_on_canvas = false;
 
         {
             BeginMode2DStacked(actual_cam);
@@ -276,7 +322,7 @@ void _fEditorDraw(struct feditor *editor) {
     // printf("c\n");
 
     if (editor->should_display_sidebar) {
-        int blackbox_startx = (__state.framebuffer.texture.width) - 51;
+        int blackbox_startx = sidebar_left;
         int blackbox_starty = 0;
         int space = __state.framebuffer.texture.width - blackbox_startx;
 
@@ -328,37 +374,27 @@ void _fEditorDraw(struct feditor *editor) {
         DrawRectangleGradientH(blackbox_startx, blackbox_starty + 46, space / 2, 1, grad_black, grad_gray);
         DrawRectangleGradientH(blackbox_startx + (space / 2), blackbox_starty + 46, space / 2, 1, grad_gray, grad_black);
 
-        RLRectangle tab_area = {(float)blackbox_startx, (float)blackbox_starty + 46, (float)space, 11};
-        if (!CheckCollisionPointRec(mouse_pos, tab_area)) {
-            sel_block_len = _fTextMeasure(&__state.text_manager, "layer");
-            center = (space - sel_block_len.x) / 2;
-            _fTextDraw(&__state.text_manager, "layer", {blackbox_startx + center, blackbox_starty + 50}, RED, 1);
-
-            if (editor->current_layer < 0) {
-                memcpy(buf, "all", 3);
-            }
-            else {
-                snprintf(buf, 8, "%d", editor->current_layer);
-            }
-            sel_block_len = _fTextMeasure(&__state.text_manager, buf);
-            center = (space - sel_block_len.x) / 2;
-
-            _fTextDraw(&__state.text_manager, buf, {blackbox_startx + center, blackbox_starty + 57}, DARKGRAY, 1);
+        RLRectangle layer_label = {(float)blackbox_startx, (float)blackbox_starty + 47, (float)space, 8};
+        char layer_text[24];
+        if (CheckCollisionPointRec(mouse_pos, layer_label)) {
+            snprintf(layer_text, sizeof(layer_text), "objects %d", editor->level->objects_rendered);
+        } else if (editor->current_layer < 0) {
+            snprintf(layer_text, sizeof(layer_text), "layer all");
         } else {
-            sel_block_len = _fTextMeasure(&__state.text_manager, "objects");
-            center = (space - sel_block_len.x) / 2;
-            _fTextDraw(&__state.text_manager, "objects", {blackbox_startx + center, blackbox_starty + 50}, RED, 1);
+            snprintf(layer_text, sizeof(layer_text), "layer %d", editor->current_layer);
+        }
+        center = (space - _fTextMeasure(&__state.text_manager, layer_text).x) / 2;
+        _fTextDraw(&__state.text_manager, layer_text, {blackbox_startx + center, blackbox_starty + 49}, RED, 1);
 
-            int value = editor->level->objects_rendered;
-            if (IsKeyDown(KEY_RIGHT_SHIFT)) {
-                value = editor->level->objects_rendered;
+        if (!editor->should_display_selector) {
+            const int previous_x = blackbox_startx + 4;
+            const int next_x = blackbox_startx + space - _fButtonMeasureSizeSimple(">") - 4;
+            if (_fButtonDrawSimple("<", {previous_x, blackbox_starty + 55}, WHITE, nullptr)) {
+                change_layer(editor, -1);
             }
-
-            snprintf(buf, 8, "%d", value);
-            sel_block_len = _fTextMeasure(&__state.text_manager, buf);
-            center = (space - sel_block_len.x) / 2;
-
-            _fTextDraw(&__state.text_manager, buf, {blackbox_startx + center, blackbox_starty + 57}, DARKGRAY, 1);
+            if (_fButtonDrawSimple(">", {next_x, blackbox_starty + 55}, WHITE, nullptr)) {
+                change_layer(editor, 1);
+            }
         }
 
         DrawRectangleGradientH(blackbox_startx, blackbox_starty + 64, space / 2, 1, grad_black, grad_gray);
@@ -395,10 +431,9 @@ void _fEditorDraw(struct feditor *editor) {
                         editor->should_process_interactions = false;
                         editor->should_playback = true;
 
-                        if (editor->level->hitboxes) {
-                            free(editor->level->hitboxes);
-                            editor->level->hitboxes = _fLevelGetHitboxes(editor->level);
-                        }
+                        free(editor->level->hitboxes);
+                        editor->level->hitboxes = _fLevelGetHitboxes(editor->level);
+                        editor->level->pause_world = 0;
 
                         felplayer* player = (felplayer*)MemAlloc(sizeof(felplayer));
 
@@ -411,7 +446,7 @@ void _fEditorDraw(struct feditor *editor) {
 
                         editor->entities.push_back((fentity *)player);
 
-                        Vector2 dpi = GetWindowScaleDPI();
+#ifndef TARGET_ANDROID
                         Vector2 wanted_resolution = {
                             .x = 800 / (float)UI_SCALE,
                             .y = 600 / (float)UI_SCALE
@@ -423,6 +458,7 @@ void _fEditorDraw(struct feditor *editor) {
 
                         __state.framebuffer = LoadRenderTexture(wanted_resolution.x, wanted_resolution.y);
                         __state.overlay_framebuffer = LoadRenderTexture(wanted_resolution.x * UI_SCALE, wanted_resolution.y * UI_SCALE);
+#endif
 
                         editor->level->entities = RSBCreateArrayFromList_fentity(editor->entities.data(), editor->entities.size());
 
@@ -433,21 +469,7 @@ void _fEditorDraw(struct feditor *editor) {
                 }
 
                 if (_fButtonDrawSimple("Save", (IVector2) { blackbox_startx + ((space - _fButtonMeasureSizeSimple("Save")) / 2), blackbox_starty + 84 }, WHITE, "editor.save")) {
-                    TraceLog(LOG_INFO, "Trying to save level into a file");
-
-                    std::string writable = _fStorageGetWritable();
-                    std::string path;
-                    std::string filename;
-
-                    filename = "session_" + std::to_string(time(0)) + ".bin";
-                    path = writable + "/" + filename;
-
-                    _fLevelSave(editor->level, filename.c_str());
-
-                    std::string notif_msg = _fTranslationGetString("notification.editor.saved") + filename;
-                    _fNotifMgrSend(notif_msg.c_str());
-
-                    TraceLog(LOG_INFO, "Save done");
+                    _fEditorRequestSave(editor);
                 }
 
                 Color cc = (editor->in_edit_mode) ? GREEN : RED;
@@ -534,13 +556,12 @@ void _fEditorDraw(struct feditor *editor) {
         if ((IsKeyPressed(KEY_F1) && !editor->f1_lock) || flag) {
             _fLevelUnloadProcessor(editor->level);
 
-            Vector2 dpi = GetWindowScaleDPI();
-
             editor->should_display_sidebar = true;
             editor->should_process_interactions = true;
             editor->should_playback = false;
             editor->level->in_gameover_mode = 0;
 
+#ifndef TARGET_ANDROID
             UnloadRenderTexture(__state.framebuffer);
             UnloadRenderTexture(__state.overlay_framebuffer);
 
@@ -548,6 +569,7 @@ void _fEditorDraw(struct feditor *editor) {
 
             __state.framebuffer = LoadRenderTexture((800 + pix ) / UI_SCALE, 600 / UI_SCALE);
             __state.overlay_framebuffer = LoadRenderTexture(800 + pix, 600);
+#endif
 
             if (editor->level->entities != NULL) {
                 RSB_WRLOCK_BEGIN(editor->level->entities);
@@ -595,6 +617,10 @@ void _fEditorDraw(struct feditor *editor) {
     else if (IsKeyDown(KEY_EQUAL)) {
         editor->test_z += GetFrameTime() * 2.f;
         TraceLog(LOG_INFO, "test_z=%f", editor->test_z);
+    }
+
+    if (!editor->should_playback) {
+        _fButtonDrawSimple("Pause", {pause_x, 4}, WHITE, "editor.pause");
     }
 
     if (editor->should_display_selector) {

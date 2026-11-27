@@ -23,11 +23,30 @@
 
 #include <fightable/time.h>
 
-void _fAudioBegin(struct faudio_engine *engine) {
-    int channels = 1;
-#ifndef TARGET_ANDROID
-    channels = 2;
+#ifdef TARGET_ANDROID
+#include <jni.h>
+#include <stdatomic.h>
+
+// The Activity, mixer and music producer run on separate threads.
+static atomic_bool audio_foreground = false;
+
+JNIEXPORT void JNICALL Java_dogotrigger_fightable_FightableActivity_setAudioForeground(
+    JNIEnv *env, jclass type, jboolean foreground) {
+    (void)env;
+    (void)type;
+    atomic_store(&audio_foreground, foreground == JNI_TRUE);
+}
+
+void _fAudioAndroidFilter(void *samples, unsigned int frame_count) {
+    // Raylib's mixer outputs interleaved stereo floats.
+    if (!atomic_load(&audio_foreground)) {
+        memset(samples, 0, frame_count * 2 * sizeof(float));
+    }
+}
 #endif
+
+void _fAudioBegin(struct faudio_engine *engine) {
+    const int channels = 2;
 
     size_t bufsize1 = sizeof(short) * CHANNEL_BUFFER_SIZE * channels;
 
@@ -60,6 +79,11 @@ void _fAudioBegin(struct faudio_engine *engine) {
     TraceLog(LOG_INFO, "Initialized PortAudio");
 #else
     AudioStream stream = LoadAudioStream(CHANNEL_SAMPLE_RATE, 16, channels);
+    if (!IsAudioStreamValid(stream)) {
+        free(engine->buffer);
+        engine->buffer = NULL;
+        return;
+    }
     PlayAudioStream(stream);
 
     engine->stream = &stream;
@@ -70,6 +94,9 @@ void _fAudioBegin(struct faudio_engine *engine) {
     engine->ready = 1;
 
     short *merge_buffer[2] = {engine->buffer, engine->buffer + CHANNEL_BUFFER_SIZE};
+#ifdef TARGET_ANDROID
+    bool stream_paused = false;
+#endif
 
     while (1) {
 #if !defined(TARGET_ANDROID) && defined(_DISABLE_PORTAUDIO_)
@@ -80,6 +107,25 @@ void _fAudioBegin(struct faudio_engine *engine) {
             // printf("1\n");
             break;
         }
+
+#ifdef TARGET_ANDROID
+        bool should_pause = !atomic_load(&audio_foreground);
+        if (should_pause != stream_paused) {
+            if (should_pause) PauseAudioStream(stream);
+            else ResumeAudioStream(stream);
+            stream_paused = should_pause;
+            TraceLog(LOG_INFO, "Android music stream %s", stream_paused ? "paused" : "resumed");
+        }
+        if (stream_paused) {
+            _fSleep(33);
+            continue;
+        }
+
+        if (!IsAudioStreamProcessed(stream)) {
+            _fSleep(1);
+            continue;
+        }
+#endif
 
         if (engine->mod_lock || !engine->current_module) {
             // printf("2\n");
@@ -94,8 +140,8 @@ void _fAudioBegin(struct faudio_engine *engine) {
         unsigned long count = openmpt_module_read_stereo(engine->current_module, CHANNEL_SAMPLE_RATE, CHANNEL_BUFFER_SIZE, merge_buffer[0], merge_buffer[1]);
 #else
         float limit_volume = 0.3f;
-        while (!IsAudioStreamProcessed(stream));
-        unsigned long count = openmpt_module_read_mono(engine->current_module, CHANNEL_SAMPLE_RATE, CHANNEL_BUFFER_SIZE, merge_buffer[0]);
+        unsigned long count = openmpt_module_read_interleaved_stereo(
+            engine->current_module, CHANNEL_SAMPLE_RATE, CHANNEL_BUFFER_SIZE, engine->buffer);
 #endif
 
         float base_volume = _fAudioGetVolume(engine);

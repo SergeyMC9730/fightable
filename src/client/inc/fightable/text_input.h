@@ -36,6 +36,9 @@ struct ftext_input {
     unsigned char mob_moved_on_touch;
     unsigned char selected;
     unsigned char locked;
+#ifdef TARGET_ANDROID
+    bool android_editing;
+#endif
 
     Vector2 pointer_pos;
     int pointer_char_index;
@@ -56,6 +59,12 @@ void _fTextInputDestroy(struct ftext_input *input);
 void _fTextInputLock(struct ftext_input *input);
 void _fTextInputUnlock(struct ftext_input *input);
 unsigned char _fTextInputEmpty(struct ftext_input *input);
+
+#ifdef TARGET_ANDROID
+bool _fTextInputAndroidOpen(struct ftext_input *field);
+bool _fTextInputAndroidPoll(struct ftext_input *field, char **text, int *cursor);
+void _fTextInputAndroidForget(struct ftext_input *field);
+#endif
 
 #ifdef __cplusplus
 }

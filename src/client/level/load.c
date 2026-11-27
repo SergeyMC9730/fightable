@@ -471,6 +471,7 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
             for (unsigned int i = 0; i < be_amount; i++) {
                 unsigned int id;
                 fread(&id, sizeof(id), 1, file);
+                if (id > level->last_entry_id) level->last_entry_id = id;
 
                 unsigned int bytes;
                 fread(&bytes, sizeof(bytes), 1, file);

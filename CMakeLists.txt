@@ -252,6 +252,7 @@ set(FIGHTABLE_SRC
     src/client/camera/load_default.c
     src/client/editor/load.cpp
     src/client/editor/draw.cpp
+    src/client/editor/pause.cpp
     src/client/block/id.c
     src/client/renderer/ui/text.c
     src/client/renderer/ui/square_button.c
@@ -435,6 +436,8 @@ set(FIGHTABLE_SRC
     src/client/entity/base/left_click.c
     src/client/entity/base/heal.c
     src/client/loader/android/assets.c
+    src/client/loader/android/text_input.c
+    src/client/loader/android/safe_area.c
     ${FIGHTABLE_GPU_SRC}
 )
 

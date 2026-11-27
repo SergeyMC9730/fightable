@@ -54,6 +54,8 @@ void _fIntroMenuOnMpJoin() {
     int w = __state.framebuffer.texture.width / 3;
     center_x = (__state.framebuffer.texture.width - w) / 2;
 
+    _fTextInputDestroy(__state.ip_input);
+    _fTextInputDestroy(__state.name_input);
     __state.ip_input = _fTextInputCreate(128, "\n", __state.unifont16, 32, 1.f, w, (Vector2){center_x + offset, 55});
     __state.name_input = _fTextInputCreate(8, "\n ", __state.unifont16, 32, 1.f, w, (Vector2){center_x + offset, 83});
 }

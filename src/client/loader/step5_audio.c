@@ -20,6 +20,9 @@ void _fLoaderMainPrepareAudio() {
     TraceLog(LOG_INFO, "[LOADER] Initializing audio device");
     SetAudioStreamBufferSizeDefault(CHANNEL_BUFFER_SIZE);
     InitAudioDevice();
+#ifdef TARGET_ANDROID
+    if (IsAudioDeviceReady()) AttachAudioMixedProcessor(_fAudioAndroidFilter);
+#endif
 
     int result = pthread_create(&__state.sound_thread, NULL, _fLoaderMainPrepareAudioThread, &__state.sound_engine);
     TraceLog(LOG_INFO, "pthread_create: result value %d", result);

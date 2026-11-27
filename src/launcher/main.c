@@ -25,11 +25,20 @@ int main(int argc, char **argv) {
     printf("! Powered by %s\n", fightable_renderer);
 
     printf("Loading game's renderer\n");
+#ifdef TARGET_ANDROID
+    // Let raylib use the native Android surface size without letterboxing.
+    InitWindow(0, 0, "Fightable");
+#else
     InitWindow(640, 480, "Fightable");
+#endif
 
     struct fightable_init_data application = {};
 
     _fInit(argc, argv, &application);
+    if (!application.draw || !application.close) {
+        RlCloseWindow();
+        return 1;
+    }
 
     while (!WindowShouldClose()) {
         BeginDrawing();

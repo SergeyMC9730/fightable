@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: ["master"]
 
+env:
+  ANDROID_PLATFORM_PACKAGE: platforms;android-26
+  ANDROID_BUILD_TOOLS_VERSION: '29.0.3'
+  ANDROID_NDK_VERSION: '28.0.13004108'
+
 jobs:
   linux:
     runs-on: ubuntu-latest
@@ -25,6 +30,8 @@ jobs:
         run: cmake --build ${{github.workspace}}/build
   android:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_DEPS_DIR: ${{ github.workspace }}/.cache/android-ci/deps
     strategy:
       matrix:
         arch: ["arm64-v8a", "armeabi-v7a", "x86_64"]
@@ -34,19 +41,54 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install external dependencies
-        run: bash ${{github.workspace}}/gh/ubuntu_deps_x86_64.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android NDK
+        run: sdkmanager --sdk_root="$ANDROID_HOME" "ndk;$ANDROID_NDK_VERSION"
+
+      - name: Restore Android dependencies
+        id: android-deps
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.ANDROID_DEPS_DIR }}
+          key: android-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.arch }}-${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('gh/android.sh', 'setup_android_vars.sh', 'translate_abi.sh') }}
+
+      - name: Build Android dependencies
+        if: steps.android-deps.outputs.cache-hit != 'true'
+        env:
+          ANDROID_DEPENDENCY_LOGS: ${{ github.workspace }}/logs
+        run: ANDROID_DEPENDENCY_OUTPUT="$ANDROID_DEPS_DIR" bash gh/android.sh "$GITHUB_WORKSPACE" "${{ matrix.arch }}"
+
+      - name: Save Android dependencies
+        if: steps.android-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.ANDROID_DEPS_DIR }}
+          key: ${{ steps.android-deps.outputs.cache-primary-key }}
 
       - name: Build for Android
-        run: bash ${{github.workspace}}/gh/android.sh ${{github.workspace}} ${{matrix.arch}}
+        shell: bash
+        run: |
+          mkdir -p logs
+          bash setup_android_build.sh "${{ matrix.arch }}" 2>&1 | tee logs/configure_fightable.txt
+          bash compile_android_arch.sh "${{ matrix.arch }}" 2>&1 | tee logs/compile_fightable.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: android-artifact-${{matrix.arch}}
-          path: |
-            ${{github.workspace}}/lib
-            ${{github.workspace}}/logs
+          name: android-artifact-${{ matrix.arch }}
+          path: lib/${{ matrix.arch }}/*.so
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-logs-${{ matrix.arch }}
+          path: logs/
+          if-no-files-found: ignore
+
   apk:
     runs-on: ubuntu-latest
     needs: android
@@ -54,40 +96,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android packaging tools
+        run: sdkmanager --sdk_root="$ANDROID_HOME" "$ANDROID_PLATFORM_PACKAGE" "build-tools;$ANDROID_BUILD_TOOLS_VERSION"
+
+      # Build Tools 29.0.3's D8 is used with Java 8.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
       - name: Download compiled libraries
         uses: actions/download-artifact@v4
         with:
+          pattern: android-artifact-*
           path: lib
 
-      - name: Install external dependencies
-        run: bash ${{github.workspace}}/gh/ubuntu_deps_x86_64.sh
-
-      - name: Generate the APK file
-        run: bash ${{github.workspace}}/gh/apk.sh ${{github.workspace}}
-
-      - name: Load keystore
-        env:
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-        run: echo "$SIGNING_KEY" | base64 --decode > bin/.keystore
-
-      - name: Sign the APK
-        env:
-          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          ALIAS: ${{ secrets.ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          ANDROID_API: ${{ secrets.ANDROID_API }}
+      - name: Stage native libraries by ABI
         run: |
-          # Find the highest version of build-tools
-          BUILD_TOOLS_DIR=$(ls -1 $ANDROID_HOME/build-tools/*/ | sort -V | head -n 1)
-          echo "build tools dir: $BUILD_TOOLS_DIR"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            mv "lib/android-artifact-$abi" "lib/$abi"
+          done
 
-          # Sign the APK
-          ${BUILD_TOOLS_DIR}apksigner sign \
-            --ks bin/.keystore \
-            --ks-pass pass:$KEY_STORE_PASSWORD \
-            --key-pass pass:$KEY_PASSWORD \
-            --min-sdk-version $ANDROID_API \
-            bin/app.apk
+      - name: Package, sign, and verify the APK
+        env:
+          SIGNING_KEY: ${{ github.event_name == 'push' && secrets.SIGNING_KEY || '' }}
+          KEY_STORE_PASSWORD: ${{ github.event_name == 'push' && secrets.KEY_STORE_PASSWORD || '' }}
+          ALIAS: ${{ github.event_name == 'push' && secrets.ALIAS || '' }}
+          KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.KEY_PASSWORD || '' }}
+        run: bash gh/apk.sh "$GITHUB_WORKSPACE"
 
       - uses: actions/upload-artifact@v4
         with:

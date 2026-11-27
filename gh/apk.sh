@@ -1,24 +1,43 @@
-BPATH=$1
+#!/usr/bin/env bash
 
-NDK_VERSION=28.0.13004108
-BUILD_TOOLS_VERSION=29.0.3
-PLATFORM_VERSION=android-26
-CMAKE_VERSION=3.31.5
-
-echo "* cores:" $(nproc)
-
-FTEMP=$(yes | sudo sdkmanager --licenses)
-yes | sudo sdkmanager --update
-yes | sudo sdkmanager "platforms;$PLATFORM_VERSION" "build-tools;$BUILD_TOOLS_VERSION" "ndk;$NDK_VERSION" "platform-tools" "cmdline-tools;latest" "cmake;$CMAKE_VERSION"
-
-unset FTEMP
-
+set -euo pipefail
+cd "${1:?Pass the repository path}"
 source setup_android_vars.sh
 
-ls $BPATH -la
-echo ---------------
-ls $BPATH/lib -la
-echo ---------------
-file $BPATH/lib/*
+bash android_setup.sh
 
-source android_setup.sh
+apk_entries=$(unzip -Z1 bin/app.apk)
+for entry in classes.dex assets/fightable-assets.list; do
+    if ! grep -Fxq "$entry" <<< "$apk_entries"; then
+        echo "Missing APK entry: $entry" >&2
+        exit 1
+    fi
+done
+for abi in arm64-v8a armeabi-v7a x86_64; do
+    if ! grep -Fxq "lib/$abi/libfightable.so" <<< "$apk_entries"; then
+        echo "Missing native library for $abi" >&2
+        exit 1
+    fi
+done
+
+# Use the configured signing key when available. Other builds use a disposable key.
+signing_dir=$(mktemp -d)
+trap 'rm -rf -- "$signing_dir"' EXIT
+if [[ -n ${SIGNING_KEY:-} ]]; then
+    printf '%s' "$SIGNING_KEY" | base64 --decode > "$signing_dir/fightable.keystore"
+    signing_args=(--ks-pass env:KEY_STORE_PASSWORD)
+    if [[ -n ${KEY_PASSWORD:-} ]]; then
+        signing_args+=(--key-pass env:KEY_PASSWORD)
+    fi
+    if [[ -n ${ALIAS:-} ]]; then
+        signing_args+=(--ks-key-alias "$ALIAS")
+    fi
+else
+    keytool -genkeypair -keystore "$signing_dir/fightable.keystore" -storepass android \
+        -alias androiddebugkey -keypass android -dname 'CN=Android Debug' \
+        -keyalg RSA -keysize 2048 -validity 365 -storetype JKS
+    signing_args=(--ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey)
+fi
+
+"$BUILD_TOOLS/apksigner" sign --ks "$signing_dir/fightable.keystore" "${signing_args[@]}" bin/app.apk
+"$BUILD_TOOLS/apksigner" verify bin/app.apk

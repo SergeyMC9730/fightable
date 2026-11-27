@@ -6,8 +6,12 @@
 
 #include <fightable/state.h>
 #include <fightable/level.h>
+#include <fightable/editor.h>
+#include <fightable/renderer.h>
 
 unsigned char _fLoaderClose() {
+    _fCloseFileSelector();
+    _fEditorDestroy(__state.current_editor);
     _fTilemapUnload(__state.tilemap);
     _fTilemapUnload(__state.tilemap2);
     UnloadRenderTexture(__state.framebuffer);
