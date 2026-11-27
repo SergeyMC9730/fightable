@@ -10,571 +10,266 @@
 #include <fightable/state.h>
 #include <fightable/notif_mgr.h>
 #include <fightable/nbt_tools.h>
-#include <rsb/rsb_array_int.h>
-#include <stdio.h>
 #include <fightable/translation.h>
+#include <limits.h>
+#include <stdio.h>
 
-static void print_nbt_tree(nbt_tag_t* tag, int indentation) {
-  for (int i = 0; i < indentation; i++) {
-    printf(" ");
-  }
+enum {
+    LEVEL_MAX_FILE_BYTES = 64 * 1024 * 1024,
+    LEVEL_MAX_BLOCKS = 3000000,
+    LEVEL_MAX_NBT_BYTES = 1024 * 1024,
+    LEVEL_MAX_NBT_DEPTH = 64,
+    LEVEL_MAX_NBT_TAGS = 1000000
+};
 
-  if (tag->name) {
-    printf("%s: ", tag->name);
-  }
+struct level_nbt_cursor {
+    const uint8_t *data;
+    size_t remaining;
+    unsigned int tags_left;
+};
 
-  switch (tag->type) {
-    case NBT_TYPE_END: {
-      printf("[end]");
-      break;
+static bool _fLevelNbtRead(struct level_nbt_cursor *cursor, size_t bytes, uint32_t *value) {
+    if (bytes > cursor->remaining) return false;
+    if (value) {
+        *value = 0;
+        for (size_t i = 0; i < bytes; i++) {
+            *value = (*value << 8) | cursor->data[i];
+        }
     }
-    case NBT_TYPE_BYTE: {
-      printf("%hhd", tag->tag_byte.value);
-      break;
-    }
-    case NBT_TYPE_SHORT: {
-      printf("%hd", tag->tag_short.value);
-      break;
-    }
-    case NBT_TYPE_INT: {
-      printf("%d", tag->tag_int.value);
-      break;
-    }
-    case NBT_TYPE_LONG: {
-      printf("%ld", tag->tag_long.value);
-      break;
-    }
-    case NBT_TYPE_FLOAT: {
-      printf("%f", tag->tag_float.value);
-      break;
-    }
-    case NBT_TYPE_DOUBLE: {
-      printf("%f", tag->tag_double.value);
-      break;
-    }
-    case NBT_TYPE_BYTE_ARRAY: {
-      printf("[byte array]");
-      break;
-      for (size_t i = 0; i < tag->tag_byte_array.size; i++) {
-        printf("%hhd ", tag->tag_byte_array.value[i]);
-      }
-      break;
-    }
-    case NBT_TYPE_STRING: {
-      printf("%s", tag->tag_string.value);
-      break;
-    }
-    case NBT_TYPE_LIST: {
-      printf("\n");
-      for (size_t i = 0; i < tag->tag_list.size; i++) {
-        print_nbt_tree(tag->tag_list.value[i], indentation + tag->name_size + 2);
-      }
-      break;
-    }
-    case NBT_TYPE_COMPOUND: {
-      printf("\n");
-      for (size_t i = 0; i < tag->tag_compound.size; i++) {
-        print_nbt_tree(tag->tag_compound.value[i], indentation + tag->name_size + 2);
-      }
-      break;
-    }
-    case NBT_TYPE_INT_ARRAY: {
-      printf("[int array]");
-      break;
-      for (size_t i = 0; i < tag->tag_int_array.size; i++) {
-        printf("%d ", tag->tag_int_array.value[i]);
-      }
-      break;
-    }
-    case NBT_TYPE_LONG_ARRAY: {
-      printf("[long array]");
-      break;
-      for (size_t i = 0; i < tag->tag_long_array.size; i++) {
-        printf("%ld ", tag->tag_long_array.value[i]);
-      }
-      break;
-    }
-    default: {
-      printf("[error]");
-    }
-  }
+    cursor->data += bytes;
+    cursor->remaining -= bytes;
+    return true;
+}
 
-  printf("\n");
+static bool _fLevelNbtSkipString(struct level_nbt_cursor *cursor) {
+    uint32_t length;
+    // libnbt reads both name and string lengths as signed 16-bit values.
+    return _fLevelNbtRead(cursor, 2, &length) && length <= INT16_MAX &&
+           _fLevelNbtRead(cursor, length, NULL);
+}
+
+static bool _fLevelNbtCheckTag(struct level_nbt_cursor *cursor, uint32_t type, bool named,
+                              unsigned int depth) {
+    if (depth == LEVEL_MAX_NBT_DEPTH || cursor->tags_left == 0) return false;
+    cursor->tags_left--;
+    if (named && !_fLevelNbtSkipString(cursor)) return false;
+
+    uint32_t count, child;
+    size_t width;
+    switch (type) {
+        case NBT_TYPE_BYTE: return _fLevelNbtRead(cursor, 1, NULL);
+        case NBT_TYPE_SHORT: return _fLevelNbtRead(cursor, 2, NULL);
+        case NBT_TYPE_INT:
+        case NBT_TYPE_FLOAT: return _fLevelNbtRead(cursor, 4, NULL);
+        case NBT_TYPE_LONG:
+        case NBT_TYPE_DOUBLE: return _fLevelNbtRead(cursor, 8, NULL);
+        case NBT_TYPE_STRING: return _fLevelNbtSkipString(cursor);
+        case NBT_TYPE_BYTE_ARRAY:
+        case NBT_TYPE_INT_ARRAY:
+        case NBT_TYPE_LONG_ARRAY:
+            width = type == NBT_TYPE_BYTE_ARRAY ? 1 : (type == NBT_TYPE_INT_ARRAY ? 4 : 8);
+            return _fLevelNbtRead(cursor, 4, &count) && count <= INT32_MAX &&
+                   count <= cursor->remaining / width &&
+                   _fLevelNbtRead(cursor, count * width, NULL);
+        case NBT_TYPE_LIST:
+            if (!_fLevelNbtRead(cursor, 1, &child) || child > NBT_TYPE_LONG_ARRAY ||
+                !_fLevelNbtRead(cursor, 4, &count) || count > cursor->tags_left ||
+                (child == NBT_TYPE_END && count != 0)) return false;
+            for (uint32_t i = 0; i < count; i++) {
+                if (!_fLevelNbtCheckTag(cursor, child, false, depth + 1)) return false;
+            }
+            return true;
+        case NBT_TYPE_COMPOUND:
+            while (_fLevelNbtRead(cursor, 1, &child)) {
+                if (child == NBT_TYPE_END) return true;
+                if (!_fLevelNbtCheckTag(cursor, child, true, depth + 1)) return false;
+            }
+            return false;
+        default:
+            return false;
+    }
+}
+
+static bool _fLevelRead(FILE *file, long *remaining, void *value, size_t size) {
+    if (size > (unsigned long)*remaining || fread(value, 1, size, file) != size) return false;
+    *remaining -= (long)size;
+    return true;
+}
+
+static int _fLevelCompareEntries(const void *left, const void *right) {
+    unsigned int a = ((const struct flevel_registry_entry *)left)->id;
+    unsigned int b = ((const struct flevel_registry_entry *)right)->id;
+    return (a > b) - (a < b);
 }
 
 struct flevel* _fLevelLoadFromFile(const char* filename) {
-    int len = 0;
-    unsigned char* data = LoadFileData(filename, &len);
+    if (!filename) return NULL;
 
-    if (!data) return NULL;
-    if (len < 10) {
-        MemFree(data);
+    FILE *file = fopen(filename, "rb");
+    if (!file) {
+        TraceLog(LOG_ERROR, "Could not open level %s", filename);
         return NULL;
     }
 
-    short format = ((short*)data)[0];
-    TraceLog(LOG_INFO, "Level format: %d", format);
+    struct flevel *level = NULL;
+    struct fblock *blocks = NULL;
+    struct flevel_registry_entry *entries = NULL;
+    unsigned int entry_count = 0, entries_loaded = 0, last_entry_id = 0;
 
-    struct flevel* level = NULL;
+    if (fseek(file, 0, SEEK_END) != 0) goto done;
+    long remaining = ftell(file);
+    if (remaining < 0 || remaining > LEVEL_MAX_FILE_BYTES || fseek(file, 0, SEEK_SET) != 0) goto done;
 
-    switch (format) {
-    case 2: {
-        TraceLog(LOG_INFO, "Loading outdated level (2)");
+    uint16_t version, width, height;
+    uint32_t objects;
+#define READ(value) _fLevelRead(file, &remaining, &(value), sizeof(value))
+    if (!READ(version) || !READ(width) || !READ(height) || !READ(objects)) goto done;
+    if (version < 2 || version > LEVEL_FORMAT_VERSION) goto done;
 
-        unsigned short width = ((short*)data)[1];
-        unsigned short height = ((short*)data)[2];
-
-        unsigned char parse_bitfield = 0;
-
-        TraceLog(LOG_INFO, "Level size: %dx%d", width, height);
-
-        if (width == 0xFFFF) {
-            parse_bitfield = 1;
-            TraceLog(LOG_INFO, "Parsing bitfields for outdated level");
-        }
-
-        unsigned int objects = *(unsigned int*)(data + 6) % 3000000;
-
-        TraceLog(LOG_INFO, "Objects: %d", objects);
-
-        level = _fLevelLoadTest(__state.tilemap, (IVector2) { 28, 4 });
-
-        free(level->objects);
-
-        level->width = width;
-        level->height = height;
-        level->data_size = objects;
-        level->objects = (struct fblock*)MemAlloc(sizeof(struct fblock) * level->data_size);
-
-        unsigned int rid = 1;
-
-        for (unsigned int i = 0; i < objects; i++) {
-            unsigned int offset = 10 + (9 * i);
-            if (offset >= len) {
-                TraceLog(LOG_WARNING, "Unexpected EOF at %d", offset);
-                break;
-            }
-
-            unsigned char* ref = data + offset;
-            short* sref = (short*)ref;
-
-            unsigned short id = sref[0];
-            if (id == BLOCK_AIR || id == INVALID_BLOCK_ID) {
-                // TraceLog(LOG_INFO, "Invalid block id %d at pos %d(%d)", (int)ref, i);
-                continue;
-            }
-
-            short x = sref[1];
-            short y = sref[2];
-            unsigned short gid = sref[3];
-
-            uint8_t bitdata = ref[9];
-
-            struct fblock block = _fBlockFromId(id);
-
-            block.layer_id = 0;
-            block.base.block_x = x;
-            block.base.block_y = y;
-            if (parse_bitfield) _fBlockRecoverBitfield(&block, bitdata);
-
-            struct flevel_registry_entry entry = { 0 };
-            entry.id = rid;
-            entry.entry = nbt_new_tag_compound();
-            nbt_tag_t *group_id_tag = nbt_new_tag_short(gid);
-            nbt_set_tag_name_easy(group_id_tag, "gid");
-            nbt_tag_compound_append(entry.entry, group_id_tag);
-
-            block.linked_reg = RSBAddElement_lre(level->block_entries, entry);
-            level->objects[i] = block;
-            level->last_entry_id = rid;
-
-            rid++;
-        }
-
-        break;
-    }
-    case 3: {
-        TraceLog(LOG_INFO, "Loading outdated level (3)");
-
-        unsigned short width = ((short*)data)[1];
-        unsigned short height = ((short*)data)[2];
-
-        unsigned char parse_bitfield = 0;
-
-        TraceLog(LOG_INFO, "Level size: %dx%d", width, height);
-
-        if (width == 0xFFFF) {
-            parse_bitfield = 1;
-            TraceLog(LOG_INFO, "Parsing bitfields for outdated level");
-        }
-
-        unsigned int objects = *(unsigned int*)(data + 6) % 3000000;
-
-        TraceLog(LOG_INFO, "Objects: %d", objects);
-
-        level = _fLevelLoadTest(__state.tilemap, (IVector2) { 28, 4 });;
-
-        free(level->objects);
-
-        level->width = width;
-        level->height = height;
-        level->data_size = objects;
-        level->objects = (struct fblock*)MemAlloc(sizeof(struct fblock) * level->data_size);
-
-        unsigned int rid = 1;
-
-        TraceLog(LOG_INFO, "Analyzing level layers");
-
-        rsb_array__int *layer_array = RSBCreateArray_int();
-
-        for (unsigned int i = 0; i < objects; i++) {
-            unsigned int offset = 10 + (11 * i);
-            if (offset >= len) {
-                TraceLog(LOG_WARNING, "Unexpected EOF at %d", offset);
-                break;
-            }
-
-            unsigned char* ref = data + offset;
-            short* sref = (short*)ref;
-
-            unsigned short id = sref[0];
-            if (id == BLOCK_AIR || id == INVALID_BLOCK_ID) {
-                // TraceLog(LOG_INFO, "Invalid block id %d at pos %d(%d)", (int)ref, i);
-                continue;
-            }
-
-            short x = sref[1];
-            short y = sref[2];
-            unsigned short gid = sref[3];
-            unsigned short lid = sref[4];
-
-            uint8_t bitdata = ref[11];
-
-            if (!RSBContains_int(layer_array, lid)) {
-                RSBAddElement_int(layer_array, lid);
-            }
-        }
-
-        if (layer_array->len > 0) {
-            TraceLog(LOG_INFO, "Level contains %d layers; sorting block data", layer_array->len);
-        } else {
-            TraceLog(LOG_WARNING, "Cannot determine layer metadata; parsing blocks in classical way");
-
-            RSBAddElement_int(layer_array, 0);
-        }
-
-        for (unsigned int j = 0; j < layer_array->len; j++) {
-            unsigned short wanted_layer = layer_array->objects[j];
-            TraceLog(LOG_ERROR, "Processing layer %d", wanted_layer);
-            for (unsigned int i = 0; i < objects; i++) {
-                unsigned int offset = 10 + (11 * i);
-                if (offset >= len) {
-                    TraceLog(LOG_WARNING, "Unexpected EOF at %d", offset);
-                    break;
-                }
-
-                unsigned char* ref = data + offset;
-                short* sref = (short*)ref;
-
-                unsigned short id = sref[0];
-                if (id == BLOCK_AIR || id == INVALID_BLOCK_ID) {
-                    // TraceLog(LOG_INFO, "Invalid block id %d at pos %d(%d)", (int)ref, i);
-                    continue;
-                }
-
-                short x = sref[1];
-                short y = sref[2];
-                unsigned short gid = sref[3];
-                unsigned short lid = sref[4];
-
-                if (lid != wanted_layer) continue;
-
-                uint8_t bitdata = ref[11];
-
-                if (!RSBContains_int(layer_array, lid)) {
-                    RSBAddElement_int(layer_array, lid);
-                }
-
-                struct fblock block = _fBlockFromId(id);
-                block.layer_id = lid;
-                block.base.block_x = x;
-                block.base.block_y = y;
-                if (parse_bitfield) _fBlockRecoverBitfield(&block, bitdata);
-
-                struct flevel_registry_entry entry = { 0 };
-                entry.id = rid;
-                // TraceLog(LOG_INFO, "Creating unitype for %d", rid);
-                entry.entry = nbt_new_tag_compound();
-                nbt_tag_t *group_id_tag = nbt_new_tag_short(gid);
-                nbt_set_tag_name_easy(group_id_tag, "gid");
-                nbt_tag_compound_append(entry.entry, group_id_tag);
-
-                block.linked_reg = RSBAddElement_lre(level->block_entries, entry);
-                level->objects[i] = block;
-                level->last_entry_id = rid;
-
-                RSBAddElement_lre(level->block_entries, entry);
-
-                rid++;
-            }
-        }
-
-        RSBDestroy_int(layer_array);
-
-        break;
-    }
-    case 4:
-    case LEVEL_FORMAT_VERSION: {
-        TraceLog(LOG_INFO, "Reopening level");
-        MemFree(data);
-        data = NULL;
-
-        FILE* file = fopen(filename, "rb");
-        if (!file) {
-            TraceLog(LOG_INFO, "Could not reopen level");
-            break;
-        }
-
-        unsigned short lfv = 0;
-        unsigned short width = 0;
-        unsigned short height = 0;
-        unsigned int objects = 0;
-        unsigned char endianness = 0;
-
-        fread(&lfv, sizeof(lfv), 1, file);
-        fread(&width, sizeof(width), 1, file);
-        fread(&height, sizeof(height), 1, file);
-        fread(&objects, sizeof(objects), 1, file);
-        fread(&endianness, sizeof(endianness), 1, file);
-
-        unsigned char ie = 0;
+    if (version >= 4) {
+        uint8_t endianness;
 #ifdef TARGET_BIG_ENDIAN
-        ie = endianess == 1;
+        const uint8_t native_endianness = 1;
 #else
-        ie = endianness == 0;
+        const uint8_t native_endianness = 0;
 #endif
-
-        if (!ie) {
-            fclose(file);
-            TraceLog(LOG_ERROR, "Level has been saved on a system with different byte order");
-
-            return NULL;
-        }
-
-        TraceLog(LOG_INFO, "Level size: %dx%d", width, height);
-        TraceLog(LOG_INFO, "Objects: %d", objects);
-
-        level = _fLevelLoadTest(__state.tilemap, (IVector2) { 28, 4 });
-
-        free(level->objects);
-
-        level->width = width;
-        level->height = height;
-        level->data_size = objects;
-        level->objects = (struct fblock*)MemAlloc(sizeof(struct fblock) * level->data_size);
-
-        unsigned char* block_entries_ptr = NULL;
-
-        TraceLog(LOG_INFO, "Analyzing level layers");
-
-        long cur_pos = ftell(file);
-        rsb_array__int *layer_array = RSBCreateArray_int();
-
-        for (unsigned int i = 0; i < objects; i++) {
-            unsigned int registry_id = 0;
-            unsigned short id = 0, layer_id = 0;
-            short x = 0, y = 0;
-            unsigned char bitdata = 0;
-
-            fread(&id, sizeof(id), 1, file);
-            fread(&x, sizeof(x), 1, file);
-            fread(&y, sizeof(y), 1, file);
-            fread(&layer_id, sizeof(layer_id), 1, file);
-            fread(&registry_id, sizeof(registry_id), 1, file);
-            fread(&bitdata, sizeof(bitdata), 1, file);
-
-            if (!RSBContains_int(layer_array, layer_id)) {
-                RSBAddElement_int(layer_array, layer_id);
-            }
-
-            // if (id == BLOCK_AIR || id == INVALID_BLOCK_ID) {
-            //     // TraceLog(LOG_INFO, "Invalid block id %d at pos %d(%d)", (int)ref, i);
-            //     continue;
-            // }
-
-            // struct fblock block = _fBlockFromId(id);
-            // block.layer_id = layer_id;
-            // block.registry_id = registry_id;
-            // block.base.block_x = x;
-            // block.base.block_y = y;
-            // _fBlockRecoverBitfield(&block, bitdata);
-
-            // level->objects[i] = block;
-        }
-
-        if (layer_array->len > 0) {
-            TraceLog(LOG_INFO, "Level contains %d layers; sorting block data", layer_array->len);
-        } else {
-            TraceLog(LOG_WARNING, "Cannot determine layer metadata; parsing blocks in classical way");
-
-            RSBAddElement_int(layer_array, 0);
-        }
-
-        for (unsigned int j = 0; j < layer_array->len; j++) {
-            fseek(file, cur_pos, SEEK_SET);
-
-            unsigned short wanted_layer = layer_array->objects[j];
-            TraceLog(LOG_ERROR, "Processing layer %d", wanted_layer);
-
-            for (unsigned int i = 0; i < objects; i++) {
-                unsigned int registry_id = 0;
-                unsigned short id = 0, layer_id = 0;
-                short x = 0, y = 0;
-                unsigned char bitdata = 0;
-
-                fread(&id, sizeof(id), 1, file);
-                fread(&x, sizeof(x), 1, file);
-                fread(&y, sizeof(y), 1, file);
-                fread(&layer_id, sizeof(layer_id), 1, file);
-                fread(&registry_id, sizeof(registry_id), 1, file);
-                fread(&bitdata, sizeof(bitdata), 1, file);
-
-                if (layer_id != wanted_layer) continue;
-
-                if (!RSBContains_int(layer_array, layer_id)) {
-                    RSBAddElement_int(layer_array, layer_id);
-                }
-
-                if (id == BLOCK_AIR || id == INVALID_BLOCK_ID) {
-                    // TraceLog(LOG_INFO, "Invalid block id %d at pos %d(%d)", (int)ref, i);
-                    continue;
-                }
-
-                struct fblock block = _fBlockFromId(id);
-                block.layer_id = layer_id;
-                block.registry_id = registry_id;
-                block.base.block_x = x;
-                block.base.block_y = y;
-                _fBlockRecoverBitfield(&block, bitdata);
-
-                level->objects[i] = block;
-            }
-        }
-
-        unsigned int be_amount;
-        fread(&be_amount, sizeof(be_amount), 1, file);
-
-        TraceLog(LOG_INFO, "Amount of saved block entries: %d", be_amount);
-
-        if (format == LEVEL_FORMAT_VERSION) {
-            TraceLog(LOG_INFO, "Using block entries v5 implementation");
-            for (unsigned int i = 0; i < be_amount; i++) {
-                unsigned int id;
-                fread(&id, sizeof(id), 1, file);
-                if (id > level->last_entry_id) level->last_entry_id = id;
-
-                unsigned int bytes;
-                fread(&bytes, sizeof(bytes), 1, file);
-
-                void *nbt_v = MemAlloc(bytes);
-                fread(nbt_v, bytes, 1, file);
-
-                nbt__read_stream_t stream = {};
-                stream.buffer = nbt_v;
-                stream.buffer_offset = 0;
-                nbt_tag_t *root = nbt__parse(&stream, 1, NBT_NO_OVERRIDE);
-
-                MemFree(nbt_v);
-
-                if (root == NULL) {
-                    TraceLog(LOG_INFO, "Could NOT parse NBT data of streamed block (%ld bytes; id=%ld)", bytes, id);
-                } else {
-                    TraceLog(LOG_INFO, "Tag type (%ld): %d (bytes=%ld)", id, (int)root->type, bytes);
-
-                    print_nbt_tree(root, 2);
-
-                    struct flevel_registry_entry entry = { 0 };
-                    entry.id = id;
-                    entry.entry = root;
-
-                    struct fblock *reg = _fLevelBlockFromRegistry(level, entry.id);
-                    if (!reg) {
-                        TraceLog(LOG_WARNING, "Unused registry entry %d was found", entry.id);
-                    } else {
-                        reg->linked_reg = RSBAddElement_lre(level->block_entries, entry);
-                    }
-                }
-            }
-        } else if (format == 4) {
-            TraceLog(LOG_WARNING, "Block entries v4 are not supported yet");
-        }
-
-        // for (unsigned int i = 0; i < be_amount; i++) {
-        //     unsigned int id;
-        //     fread(&id, sizeof(id), 1, file);
-
-        //     unsigned int extra_objects_len;
-        //     fread(&extra_objects_len, sizeof(extra_objects_len), 1, file);
-
-        //     level->last_entry_id = id;
-
-        //     // TraceLog(LOG_INFO, "Creating unitype root for %d (%d)", id, extra_objects_len);
-
-        //     unitype_t* root = __uni_create(NULL);
-
-        //     struct flevel_registry_entry entry = { 0 };
-        //     entry.id = id;
-        //     entry.entry = root;
-
-        //     for (unsigned int j = 0; j < extra_objects_len; j++) {
-        //         size_t name_len;
-        //         fread(&name_len, sizeof(name_len), 1, file);
-
-        //         char* name = (char *)malloc(name_len + 1);
-        //         if (name_len != 0) fread(name, sizeof(char), name_len, file);
-        //         name[name_len] = '\0';
-
-        //         char type;
-        //         fread(&type, sizeof(type), 1, file);
-
-        //         unsigned int p_sz;
-        //         fread(&p_sz, sizeof(p_sz), 1, file);
-
-        //         void* p = NULL;
-        //         if (p_sz != 0) {
-        //             p = malloc(p_sz);
-        //             fread(p, 1, p_sz, file);
-        //         }
-
-        //         unitype_t* u = __uni_createbase(name, type);
-        //         if (u->p) free(u->p);
-        //         u->p = p;
-        //         u->p_sz = p_sz;
-
-        //         __uni_add(root, u);
-        //     }
-
-        //     struct fblock *reg = _fLevelBlockFromRegistry(level, entry.id);
-        //     if (!reg) {
-        //         // TraceLog(LOG_WARNING, "Unused registry entry %d was found", entry.id);
-        //     } else {
-        //         reg->linked_reg = RSBAddElement_lre(level->block_entries, entry);
-        //     }
-        // }
-
-        fclose(file);
-
-        break;
-    }
-    default: {
-        TraceLog(LOG_ERROR, "Unknown level format version");
-        break;
-    }
+        if (!READ(endianness) || endianness != native_endianness) goto done;
     }
 
-    if (data != NULL) MemFree(data);
-    if (level) level->level_source = LEVEL_SOURCE_FILE;
+    unsigned int record_size = version == 2 ? 9 : (version == 3 ? 11 : 13);
+    if (objects > LEVEL_MAX_BLOCKS || objects > (unsigned long)remaining / record_size ||
+        objects > SIZE_MAX / sizeof(*blocks)) goto done;
+    if (objects) {
+        blocks = calloc(objects, sizeof(*blocks));
+        if (!blocks) goto done;
+    }
 
+    if (version < 4 && objects) {
+        entries = calloc(objects, sizeof(*entries));
+        if (!entries) goto done;
+    }
+
+    const unsigned int available_blocks = _fBlockGetAvailable().total;
+    for (uint32_t i = 0; i < objects; i++) {
+        uint16_t id, layer_id = 0, group_id = 0;
+        int16_t x, y;
+        uint32_t registry_id = 0;
+        uint8_t bitdata;
+        if (!READ(id) || !READ(x) || !READ(y)) goto done;
+        if (version < 4 && !READ(group_id)) goto done;
+        if (version >= 3 && !READ(layer_id)) goto done;
+        if (version >= 4 && !READ(registry_id)) goto done;
+        if (!READ(bitdata)) goto done;
+
+        if (id == BLOCK_AIR || id == INVALID_BLOCK_ID) {
+            blocks[i] = _fBlockFromId(BLOCK_AIR);
+            continue;
+        }
+        if (id >= available_blocks || registry_id == UINT32_MAX) goto done;
+
+        struct fblock block = _fBlockFromId(id);
+        block.layer_id = layer_id;
+        block.registry_id = registry_id;
+        block.base.block_x = x;
+        block.base.block_y = y;
+        if (version >= 4 || width == UINT16_MAX) _fBlockRecoverBitfield(&block, bitdata);
+
+        if (version < 4) {
+            if (entries_loaded == LEVEL_MAX_NBT_TAGS / 2) goto done;
+            nbt_tag_t *root = nbt_new_tag_compound();
+            nbt_tag_t *group = nbt_new_tag_short(group_id);
+            nbt_set_tag_name_easy(group, "gid");
+            nbt_tag_compound_append(root, group);
+            block.registry_id = entries_loaded + 1;
+            entries[entries_loaded++] = (struct flevel_registry_entry){block.registry_id, root, 1};
+        }
+        if (block.registry_id > last_entry_id) last_entry_id = block.registry_id;
+        blocks[i] = block;
+    }
+
+    if (version == LEVEL_FORMAT_VERSION) {
+        uint32_t count;
+        if (!READ(count) || count > LEVEL_MAX_BLOCKS ||
+            count > (unsigned long)remaining / 12 || count > SIZE_MAX / sizeof(*entries)) goto done;
+        if (count) {
+            entries = calloc(count, sizeof(*entries));
+            if (!entries) goto done;
+        }
+        entry_count = count;
+
+        unsigned int tags_left = LEVEL_MAX_NBT_TAGS;
+        for (uint32_t i = 0; i < count; i++) {
+            uint32_t id, bytes;
+            if (!READ(id) || !READ(bytes) || id == 0 || id == UINT32_MAX ||
+                bytes < 4 || bytes > LEVEL_MAX_NBT_BYTES || bytes > (unsigned long)remaining) goto done;
+
+            uint8_t *data = malloc(bytes);
+            if (!data) goto done;
+            nbt_tag_t *root = NULL;
+            if (_fLevelRead(file, &remaining, data, bytes)) {
+                // The bundled libnbt decoder requires a fully validated buffer.
+                struct level_nbt_cursor cursor = {data + 1, bytes - 1, tags_left};
+                if (data[0] == NBT_TYPE_COMPOUND &&
+                    _fLevelNbtCheckTag(&cursor, NBT_TYPE_COMPOUND, true, 0) &&
+                    cursor.remaining == 0) {
+                    nbt__read_stream_t stream = {.buffer = data};
+                    root = nbt__parse(&stream, 1, NBT_NO_OVERRIDE);
+                    tags_left = cursor.tags_left;
+                }
+            }
+            free(data);
+            if (!root) goto done;
+            entries[entries_loaded++] = (struct flevel_registry_entry){id, root, 1};
+        }
+        if (remaining != 0) goto done;
+        if (count > 1) qsort(entries, count, sizeof(*entries), _fLevelCompareEntries);
+        for (uint32_t i = 1; i < count; i++) {
+            if (entries[i - 1].id == entries[i].id) goto done;
+        }
+    } else if (version == 4) {
+        // The v4 registry format is obsolete. Preserve the block data, as before.
+        uint32_t count;
+        if (!READ(count)) goto done;
+    } else {
+        if (remaining != 0) goto done;
+        entry_count = objects;
+    }
+#undef READ
+
+    if (entries_loaded) {
+        for (uint32_t i = 0; i < objects; i++) {
+            if (!blocks[i].registry_id) continue;
+            struct flevel_registry_entry key = {.id = blocks[i].registry_id};
+            blocks[i].linked_reg = bsearch(&key, entries, entries_loaded, sizeof(*entries),
+                                           _fLevelCompareEntries);
+        }
+    }
+
+    level = _fLevelCreate(__state.tilemap, (IVector2){28, 4});
+    if (!level) goto done;
+    level->width = width;
+    level->height = height;
+    level->data_size = objects;
+    level->objects = blocks;
+    level->block_entries->objects = entries;
+    level->block_entries->len = entries_loaded;
+    level->block_entries->current_index = entries_loaded;
+    level->block_entries->alloc_len = entry_count;
+    if (entries_loaded && entries[entries_loaded - 1].id > last_entry_id) {
+        last_entry_id = entries[entries_loaded - 1].id;
+    }
+    level->last_entry_id = last_entry_id;
+    level->level_source = LEVEL_SOURCE_FILE;
+    _fLevelLoadProcessor(level);
+
+done:
+    fclose(file);
+    if (!level) {
+        for (unsigned int i = 0; i < entries_loaded; i++) nbt_free_tag(entries[i].entry);
+        free(entries);
+        free(blocks);
+        TraceLog(LOG_ERROR, "Could not load level %s", filename);
+    }
     return level;
 }
 

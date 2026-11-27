@@ -120,6 +120,7 @@ void _fLevelDestroyEntity(struct flevel* level, struct fentity* entity);
 
 bool _fLevelSave(const struct flevel* level, const char* filename);
 
+struct flevel *_fLevelCreate(struct ftilemap *tilemap, IVector2 background_tile);
 struct flevel* _fLevelLoadFromFile(const char* filename);
 struct flevel* _fLevelLoadFromFileSelector(const char* filename);
 

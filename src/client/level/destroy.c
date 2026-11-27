@@ -16,7 +16,13 @@ void _fLevelDestroy(struct flevel* level, unsigned char level_allocated, unsigne
     if (level->objects && blocks_allocated) free(level->objects);
     // TODO: FIX MEMORY LEAK
     if (level->entities && entities_allocated) RSBDestroy_fentity(level->entities);
-    if (level->block_entries) RSBDestroy_lre(level->block_entries);
+    if (level->block_entries) {
+        for (unsigned int i = 0; i < level->block_entries->len; i++) {
+            nbt_tag_t *entry = level->block_entries->objects[i].entry;
+            if (entry) nbt_free_tag(entry);
+        }
+        RSBDestroy_lre(level->block_entries);
+    }
     if (level->light_sources) RSBDestroy_lls(level->light_sources);
 
     level->objects = NULL;
