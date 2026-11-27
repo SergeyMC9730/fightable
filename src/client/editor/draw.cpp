@@ -4,6 +4,7 @@
 //    (See accompanying file LICENSE.txt or copy at
 //          https://www.boost.org/LICENSE_1_0.txt)
 
+#include "raylib.h"
 #define WITH_PLACEHOLDERS
 
 #include <fightable/editor.hpp>
@@ -465,6 +466,10 @@ void _fEditorDraw(struct feditor *editor) {
                         editor->f1_lock = true;
 
                         _fLevelLoadProcessor(editor->level);
+
+                        _fSchedulePostDrawFunc([=](Vector2){
+                            DrawRectangle(0, 0, GetRenderWidth(), GetRenderWidth(), BLACK);
+                        });
                     }
                 }
 
@@ -593,6 +598,10 @@ void _fEditorDraw(struct feditor *editor) {
             _fAudioFxSlideVolume(&__state.sound_engine, old_vol, 0.5f);
 
             _fGfxStopDamageOverlay();
+
+            _fSchedulePostDrawFunc([=](Vector2){
+                DrawRectangle(0, 0, GetRenderWidth(), GetRenderWidth(), BLACK);
+            });
         }
 
         editor->f1_lock = false;

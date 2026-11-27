@@ -11,6 +11,7 @@ extern "C" {
 #endif
 
 void _fIntroInit();
+void _fIntroLoadMusic();
 void _fIntroDraw();
 
 void _fIntroProcessEndlessDream();

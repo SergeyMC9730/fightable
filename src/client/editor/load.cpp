@@ -249,6 +249,9 @@ void _fEditorLeave(void *user) {
     __state.display_test_midground = 0;
     __state.sound_engine.do_not_shake = 0;
     _fGfxStopDamageOverlay();
+    _fIntroLoadMusic();
+    _fIntroGfxInit();
+    _fIntroGfxEnable();
 }
 
 void _fEditorRequestExit(feditor *editor) {

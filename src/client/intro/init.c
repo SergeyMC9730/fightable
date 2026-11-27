@@ -16,7 +16,7 @@ void _fIntroInit2(void *u) {
     TraceLog(LOG_INFO, "Doing second fade effect");
 }
 
-void _fIntroInit() {
+void _fIntroLoadMusic() {
     static const int song_ids[] = {
         MUS_ENDLESS_DREAM, MUS_ELECTRIC_DRUG, MUS_CELESTIAL_FANTASIA
     };
@@ -57,10 +57,15 @@ void _fIntroInit() {
     } else {
         __state.song_id = -1;
     }
+}
 
-    p = _fStorageFind("assets/textures/raylib_16x16.png");
+void _fIntroInit() {
+    _fIntroLoadMusic();
+
+    char *p = _fStorageFind("assets/textures/raylib_16x16.png");
     __state.raylib_logo = LoadTexture(p);
     MemFree(p);
 
     _fIntroGfxInit();
+    _fIntroGfxEnable();
 }

@@ -28,6 +28,7 @@ protected:
     int _check_offset = 0;
     float _shake_level = 1.f;
 public:
+    ~fintro_shaker() {}
     fintro_shaker(const std::vector<std::string> &valid_instruments) {
         _valid_instruments = valid_instruments;
         _check_offset = check_offset;
@@ -121,10 +122,14 @@ void _fIntroProcessGfx() {
 }
 
 void _fIntroGfxInit() {
-#if defined(TARGET_UNIX) && !defined(TARGET_LINUX)
-    #pragma message("illegal instruction while executing shake code. ignoring this effect")
-    // return;
-#endif
+// #if defined(TARGET_UNIX) && !defined(TARGET_LINUX)
+//     #pragma message("illegal instruction while executing shake code. ignoring this effect")
+//     // return;
+// #endif
+
+    if (__current_shaker) {
+        delete __current_shaker;
+    }
 
     switch (__state.song_id) {
     case MUS_ENDLESS_DREAM: {

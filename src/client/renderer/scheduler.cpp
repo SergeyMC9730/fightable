@@ -87,6 +87,9 @@ unsigned char _fSchedulerInOverlay() {
 void _fSchedulePostDrawFunc(renderer_event_t on_draw) {
     __post_draw_schel.attach(on_draw);
 }
+void _fSchedulePostDrawFunc(const foverlay_callback &func) {
+    __post_draw_schel.attach(func);
+}
 void _fSchedulerIteratePostDraws() {
     __post_draw_schel.iterate();
 }
