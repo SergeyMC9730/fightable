@@ -116,15 +116,30 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
     struct flevel_registry_entry *entries = NULL;
     unsigned int entry_count = 0, entries_loaded = 0, last_entry_id = 0;
 
-    if (fseek(file, 0, SEEK_END) != 0) goto done;
+    if (fseek(file, 0, SEEK_END) != 0) {
+        TraceLog(LOG_ERROR, "Unexpected end of file");
+        goto done;
+    }
     long remaining = ftell(file);
-    if (remaining < 0 || remaining > LEVEL_MAX_FILE_BYTES || fseek(file, 0, SEEK_SET) != 0) goto done;
+    if (remaining < 0 || remaining > LEVEL_MAX_FILE_BYTES || fseek(file, 0, SEEK_SET) != 0) {
+        TraceLog(LOG_ERROR, "File size is outside the size boundaries (max=64MB)");
+        goto done;
+    }
 
     uint16_t version, width, height;
     uint32_t objects;
 #define READ(value) _fLevelRead(file, &remaining, &(value), sizeof(value))
-    if (!READ(version) || !READ(width) || !READ(height) || !READ(objects)) goto done;
-    if (version < 2 || version > LEVEL_FORMAT_VERSION) goto done;
+    if (!READ(version) || !READ(width) || !READ(height) || !READ(objects)) {
+        TraceLog(LOG_ERROR, "Failed to read level metadata");
+        goto done;
+    }
+
+    TraceLog(LOG_ERROR, "Level format version: %d (current: %d)", version, LEVEL_FORMAT_VERSION);
+
+    if (version < 2 || version > LEVEL_FORMAT_VERSION) {
+        TraceLog(LOG_ERROR, "Level parser cannot process levels outside [v2; v%d] level format revisions", LEVEL_FORMAT_VERSION);
+        goto done;
+    }
 
     if (version >= 4) {
         uint8_t endianness;
@@ -133,20 +148,28 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
 #else
         const uint8_t native_endianness = 0;
 #endif
-        if (!READ(endianness) || endianness != native_endianness) goto done;
+        if (!READ(endianness) || endianness != native_endianness) {
+            TraceLog(LOG_ERROR, "Level was saved on a processor with different endianess");
+            goto done;
+        }
     }
 
     unsigned int record_size = version == 2 ? 9 : (version == 3 ? 11 : 13);
-    if (objects > LEVEL_MAX_BLOCKS || objects > (unsigned long)remaining / record_size ||
-        objects > SIZE_MAX / sizeof(*blocks)) goto done;
+    if (objects > LEVEL_MAX_BLOCKS || objects > (unsigned long)remaining / record_size) goto done;
     if (objects) {
         blocks = calloc(objects, sizeof(*blocks));
-        if (!blocks) goto done;
+        if (!blocks) {
+            TraceLog(LOG_ERROR, "Failed to allocate memory for block data");
+            goto done;
+        }
     }
 
     if (version < 4 && objects) {
         entries = calloc(objects, sizeof(*entries));
-        if (!entries) goto done;
+        if (!entries) {
+            TraceLog(LOG_ERROR, "Failed to allocate memory for block entries");
+            goto done;
+        }
     }
 
     const unsigned int available_blocks = _fBlockGetAvailable().total;
@@ -165,7 +188,10 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
             blocks[i] = _fBlockFromId(BLOCK_AIR);
             continue;
         }
-        if (id >= available_blocks || registry_id == UINT32_MAX) goto done;
+        if (id >= available_blocks || registry_id == UINT32_MAX) {
+            TraceLog(LOG_ERROR, "Invalid block #%d: id=%d; registry_id=%d", i, id, registry_id);
+            goto done;
+        }
 
         struct fblock block = _fBlockFromId(id);
         block.layer_id = layer_id;
@@ -190,7 +216,7 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
     if (version == LEVEL_FORMAT_VERSION) {
         uint32_t count;
         if (!READ(count) || count > LEVEL_MAX_BLOCKS ||
-            count > (unsigned long)remaining / 12 || count > SIZE_MAX / sizeof(*entries)) goto done;
+            count > (unsigned long)remaining / 12) goto done;
         if (count) {
             entries = calloc(count, sizeof(*entries));
             if (!entries) goto done;
