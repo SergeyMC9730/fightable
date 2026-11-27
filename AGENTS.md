@@ -23,7 +23,7 @@ Follow the surrounding C or C++ style. Four spaces and same-line opening braces 
 
 Function names are written in camelCase format and following this standard:
 `_[first letters of each word in project's name, lowercase][subproject name](component of that subproject)[aciton]`.
-These function names are correct: `_fExampleRunCode`, `_fFsFileLoad`, `_fGuiButtonCreate`, `_fMain`, `_aeInit`, `_sstInit`. Subproject name can be shortened to a few letters (example: functions from `_fMp` group, where "Mp" stands for "Multiplayer")
+These function names are correct: `_fExampleRunCode`, `_fFsFileLoad`, `_fGuiButtonCreate`, `_fMain`, `_aeInit`, `_sstInit`. Subproject name can be shortened to a few letters (example: functions from `_fMp` group, where "Mp" stands for "Multiplayer"). Subproject name can be skipped if there is none.
 
 Variable names are written in snake_case format.
 
