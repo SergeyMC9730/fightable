@@ -11,7 +11,7 @@ IVector2 _fEditorGetPosOfFirstId(struct feditor *editor, unsigned short id) {
     if (!editor) return {};
 
     for (auto &obj : editor->render_objects) {
-        if (_fBlockIdFromRenderable(obj.base) == id) {
+        if (obj.id == id) {
             return {obj.base.block_x, obj.base.block_y};
         }
     }
@@ -23,7 +23,7 @@ IVector2 _fEditorGetPosOfFirstIdLvl(struct flevel *level, unsigned short id) {
 
     for (unsigned long i = 0; i < level->data_size; i++) {
         fblock *block = level->objects + i;
-        if (_fBlockIdFromRenderable(block->base) == id) {
+        if (block->id == id) {
             return {block->base.block_x, block->base.block_y};
         }
     }

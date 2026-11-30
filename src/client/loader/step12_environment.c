@@ -4,6 +4,7 @@
 //    (See accompanying file LICENSE.txt or copy at
 //          https://www.boost.org/LICENSE_1_0.txt)
 
+#include "fightable/block.h"
 #include <fraylib.h>
 #include <fightable/state.h>
 #include <fightable/renderer.h>
@@ -13,6 +14,8 @@
 
 void _fLoaderMainPrepareEnvironment(Vector2 *actual_sz, Vector2 *win_sz, Vector2 *ui_scaling, bool start_editor) {
     TraceLog(LOG_INFO, "[LOADER] Preparing game environment");
+
+    _fBlockInitTable();
 
 #ifndef DEBUG
     if (!start_editor) _fIntroInit();

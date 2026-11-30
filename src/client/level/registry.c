@@ -8,10 +8,10 @@
 #include <fightable/block.h>
 
 struct flevel_registry_entry *_fLevelFindBlockEntry(struct flevel *level, unsigned int unique_block_id) {
-    if (!level) return NULL;
+    if (!level || !level->block_entries || !unique_block_id) return NULL;
 
     for (unsigned int i = 0; i < level->block_entries->len; i++) {
-        struct flevel_registry_entry *e = level->block_entries->objects + i;
+        struct flevel_registry_entry *e = level->block_entries->objects[i];
         if (e->id == unique_block_id) return e;
     }
 

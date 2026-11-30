@@ -97,8 +97,8 @@ static bool _fLevelRead(FILE *file, long *remaining, void *value, size_t size) {
 }
 
 static int _fLevelCompareEntries(const void *left, const void *right) {
-    unsigned int a = ((const struct flevel_registry_entry *)left)->id;
-    unsigned int b = ((const struct flevel_registry_entry *)right)->id;
+    unsigned int a = (*(const struct flevel_registry_entry *const *)left)->id;
+    unsigned int b = (*(const struct flevel_registry_entry *const *)right)->id;
     return (a > b) - (a < b);
 }
 
@@ -115,7 +115,7 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
 
     struct flevel *level = NULL;
     struct fblock *blocks = NULL;
-    struct flevel_registry_entry *entries = NULL;
+    struct flevel_registry_entry **entries = NULL;
     unsigned int entry_count = 0, entries_loaded = 0, last_entry_id = 0;
 
     if (fseek(file, 0, SEEK_END) != 0) {
@@ -174,7 +174,7 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
         }
     }
 
-    const unsigned int available_blocks = _fBlockGetAvailable().total;
+    const unsigned int available_blocks = _fBlockGetAvailable()->total;
     for (uint32_t i = 0; i < objects; i++) {
         uint16_t id, layer_id = 0, group_id = 0;
         int16_t x, y;
@@ -209,7 +209,11 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
             nbt_set_tag_name_easy(group, "gid");
             nbt_tag_compound_append(root, group);
             block.registry_id = entries_loaded + 1;
-            entries[entries_loaded++] = (struct flevel_registry_entry){block.registry_id, root, 1};
+            struct flevel_registry_entry *entry = malloc(sizeof(*entry));
+            if (!entry) { nbt_free_tag(root); goto done; }
+            *entry = (struct flevel_registry_entry){block.registry_id, root, 1};
+            entries[entries_loaded++] = entry;
+            block.linked_reg = entry;
         }
         if (block.registry_id > last_entry_id) last_entry_id = block.registry_id;
         blocks[i] = block;
@@ -247,12 +251,15 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
             }
             free(data);
             if (!root) goto done;
-            entries[entries_loaded++] = (struct flevel_registry_entry){id, root, 1};
+            struct flevel_registry_entry *entry = malloc(sizeof(*entry));
+            if (!entry) { nbt_free_tag(root); goto done; }
+            *entry = (struct flevel_registry_entry){id, root, 1};
+            entries[entries_loaded++] = entry;
         }
         if (remaining != 0) goto done;
         if (count > 1) qsort(entries, count, sizeof(*entries), _fLevelCompareEntries);
         for (uint32_t i = 1; i < count; i++) {
-            if (entries[i - 1].id == entries[i].id) goto done;
+            if (entries[i - 1]->id == entries[i]->id) goto done;
         }
     } else if (version == 4) {
         // The v4 registry format is obsolete. Preserve the block data, as before.
@@ -264,14 +271,17 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
     }
 #undef READ
 
-    if (entries_loaded) {
+    if (version == LEVEL_FORMAT_VERSION && entries_loaded) {
         for (uint32_t i = 0; i < objects; i++) {
             if (!blocks[i].registry_id) continue;
-            struct flevel_registry_entry key = {.id = blocks[i].registry_id};
-            blocks[i].linked_reg = bsearch(&key, entries, entries_loaded, sizeof(*entries),
-                                           _fLevelCompareEntries);
+            const struct flevel_registry_entry key = {.id = blocks[i].registry_id};
+            const struct flevel_registry_entry *key_ptr = &key;
+            struct flevel_registry_entry **found = bsearch(&key_ptr, entries, entries_loaded,
+                                                           sizeof(*entries), _fLevelCompareEntries);
+            if (found) blocks[i].linked_reg = *found;
         }
     }
+
 
     level = _fLevelCreate(__state.tilemap, (IVector2){28, 4});
     if (!level) goto done;
@@ -283,8 +293,8 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
     level->block_entries->len = entries_loaded;
     level->block_entries->current_index = entries_loaded;
     level->block_entries->alloc_len = entry_count;
-    if (entries_loaded && entries[entries_loaded - 1].id > last_entry_id) {
-        last_entry_id = entries[entries_loaded - 1].id;
+    if (entries_loaded && entries[entries_loaded - 1]->id > last_entry_id) {
+        last_entry_id = entries[entries_loaded - 1]->id;
     }
     level->last_entry_id = last_entry_id;
     level->level_source = LEVEL_SOURCE_FILE;
@@ -293,10 +303,15 @@ struct flevel* _fLevelLoadFromFile(const char* filename) {
 done:
     fclose(file);
     if (!level) {
-        for (unsigned int i = 0; i < entries_loaded; i++) nbt_free_tag(entries[i].entry);
+        for (unsigned int i = 0; i < entries_loaded; i++) {
+            nbt_free_tag(entries[i]->entry);
+            free(entries[i]);
+        }
         free(entries);
         free(blocks);
         TraceLog(LOG_ERROR, "Could not load level %s", filename);
+    } else {
+        _fLevelLightSourceLoad(level);
     }
     return level;
 }
@@ -313,6 +328,7 @@ struct flevel* _fLevelLoadFromFileSelector(const char* filename) {
         } else {
             TraceLog(LOG_INFO, "Opening template level");
             ret = _fLevelLoadTest(__state.tilemap, (IVector2){ 28, 4 });
+            _fLevelLightSourceLoad(ret);
         }
     } else {
         TraceLog(LOG_INFO, "Opening chosen level");
@@ -321,6 +337,7 @@ struct flevel* _fLevelLoadFromFileSelector(const char* filename) {
             TraceLog(LOG_INFO, "Could not open level. Opening template level");
             _fNotifMgrSend(_fTranslationGetString("notification.level.load_failed"));
             ret = _fLevelLoadTest(__state.tilemap, (IVector2){ 28, 4 });
+            _fLevelLightSourceLoad(ret);
         }
         else {
             TraceLog(LOG_INFO, "Opening chosen level");

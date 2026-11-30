@@ -19,7 +19,7 @@
 
 RSB_ARRAY_IMPL_GEN(struct fentity*, _fentity);
 RSB_ARRAY_IMPL_GEN(struct flevel_light_source, _lls);
-RSB_ARRAY_IMPL_GEN(struct flevel_registry_entry, _lre);
+RSB_ARRAY_IMPL_GEN(flevel_registry_entry_ptr, _lre);
 
 extern double _rendererOutQuint(double x);
 
@@ -177,25 +177,11 @@ void _fLevelDraw(struct flevel *level, IVector2 initial_pos) {
             _fTilemapDraw(level->tilemap, (IVector2){_x + 1, _y + 1}, (IVector2){obj->base.tile_x, obj->base.tile_y}, obj->base.flipped_x, obj->base.flipped_y, BLACK);
         }
         _fTilemapDraw(level->tilemap, (IVector2){_x, _y}, (IVector2){obj->base.tile_x, obj->base.tile_y}, obj->base.flipped_x, obj->base.flipped_y, WHITE);
-        if (player && player->damage_colddown > 0 && obj->dangerous) {
+        if (player && player->damage_colddown > 0 && obj->bits.dangerous) {
             Color col = RED;
             col.a = (unsigned char)(255.f * (1.f / player->max_damage_colddown) * player->damage_colddown * 0.85f);
 
             DrawRectangleLines(_x, _y, tx, ty, col);
-        }
-        if (obj->light_level != 0) {
-            Color col = WHITE;
-            col.a = obj->light_level;
-
-            int cx = _x;
-            int cy = _y;
-
-            struct flevel_light_source source = {
-                .pos = (IVector2){cx, cy},
-                .tint = col
-            };
-
-            RSBAddElement_lls(level->light_sources, source);
         }
 
         level->objects_rendered++;

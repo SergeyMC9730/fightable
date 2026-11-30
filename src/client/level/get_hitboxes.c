@@ -1,8 +1,12 @@
+
+//          Sergei Baigerov 2024 - 2026.
+// Distributed under the Boost Software License, Version 1.0.
+//    (See accompanying file LICENSE.txt or copy at
+//          https://www.boost.org/LICENSE_1_0.txt)
+
 #include <fightable/level.h>
 #include <fightable/tilemap.h>
 #include <fightable/block.h>
-#include <stdlib.h>
-#include <math.h>
 
 RLRectangle *_fLevelGetHitboxes(struct flevel *level) {
     if (!level) return 0;
@@ -13,7 +17,7 @@ RLRectangle *_fLevelGetHitboxes(struct flevel *level) {
         RLRectangle *ref = array + i;
         struct fblock *bref = level->objects + i;
 
-        if (bref->passable) {
+        if (bref->bits.passable) {
             ref->width = 0;
             ref->height = 0;
             ref->x = 0;

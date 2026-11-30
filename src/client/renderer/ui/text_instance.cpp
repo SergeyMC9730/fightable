@@ -4,6 +4,8 @@
 //    (See accompanying file LICENSE.txt or copy at
 //          https://www.boost.org/LICENSE_1_0.txt)
 //
+#include "fightable/text_instance.h"
+#include "raylib.h"
 #include <fightable/string.h>
 #include <fightable/text_instance.hpp>
 #include <string.h>
@@ -11,6 +13,7 @@
 
 void _fTextInstanceAddEntry(struct ftext_instance *instance, struct ftext_instance_entry e) {
     instance->text_elements.push_back(e);
+    instance->calculated_size.reset();
 }
 
 void _fTextInstanceProcessEntry(struct ftext_instance *instance, struct ftext_instance_entry *e) {
@@ -77,6 +80,8 @@ Color _fTextInstanceStringToColor(const char *text) {
 }
 
 void _fTextInstanceCreatePrivate(struct ftext_instance *instance) {
+    instance->controller = nullptr;
+
     enum ftext_instance_command current_command = TC_NONE;
     Color current_text_colorA = WHITE;
     Color current_text_colorB = WHITE;
@@ -201,6 +206,7 @@ struct ftext_instance *_fTextInstanceCreateWithTextMan(const char *text, struct 
 
     instance->original_string = text;
     _fTextInstanceCreatePrivate(instance);
+    _fTextInstanceGetSize(instance);
 
     return instance;
 }
@@ -220,6 +226,7 @@ struct ftext_instance *_fTextInstanceCreateWithFont(const char *text, RLFont fon
     instance->original_string = text;
 
     _fTextInstanceCreatePrivate(instance);
+    _fTextInstanceGetSize(instance);
 
     return instance;
 }
@@ -231,6 +238,9 @@ void _fTextInstanceDestroy(struct ftext_instance *instance) {
         if (IsTextureValid(entry.prerendered_text)) {
             UnloadTexture(entry.prerendered_text);
         }
+    }
+    if (instance->controller) {
+        delete instance->controller;
     }
 
     delete instance;
@@ -262,6 +272,10 @@ void _fTextInstanceDrawPrivateR(struct ftext_instance *instance, const struct ft
 void _fTextInstanceDraw(struct ftext_instance *instance, Vector2 position) {
     if (!instance) return;
 
+    if (instance->controller) {
+        instance->controller->owner = instance;
+    }
+
     Vector2 cur_position = position;
     void (*draw_private)(struct ftext_instance*, const struct ftext_instance_entry&, Vector2*) = NULL;
 
@@ -279,6 +293,11 @@ void _fTextInstanceDraw(struct ftext_instance *instance, Vector2 position) {
     }
 
     if (!draw_private) return;
+
+    if (instance->controller) {
+        instance->controller->preDraw(cur_position);
+        cur_position.x -= instance->controller->shift_x;
+    }
 
     for (const auto &entry : instance->text_elements) {
         switch (entry.command) {
@@ -299,10 +318,18 @@ void _fTextInstanceDraw(struct ftext_instance *instance, Vector2 position) {
             }
         }
     }
+
+    if (instance->controller) {;
+        instance->controller->postDraw();
+    }
 }
 
 Vector2 _fTextInstanceGetSize(struct ftext_instance *instance) {
     if (!instance) return (Vector2){};
+
+    if (instance->calculated_size.has_value()) {
+        return instance->calculated_size.value();
+    }
 
     Vector2 cur_position = (Vector2){};
 
@@ -344,6 +371,8 @@ Vector2 _fTextInstanceGetSize(struct ftext_instance *instance) {
         }
     }
 
+    instance->calculated_size = cur_position;
+
     return cur_position;
 }
 
@@ -351,4 +380,103 @@ const char *_fTextInstanceGetText(struct ftext_instance *instance) {
     if (!instance) return NULL;
 
     return instance->original_string.c_str();
+}
+
+float _fTextInstanceGetMaxWidth(struct ftext_instance *instance) {
+    if (!instance || !instance->controller) return 0;
+
+    return instance->controller->max_width;
+}
+void _fTextInstanceSetMaxWidth(struct ftext_instance *instance, float width) {
+    if (!instance) return;
+
+    if (!instance->controller) {
+        _fTextInstanceCreateController(instance);
+    }
+    instance->controller->reset();
+    instance->controller->max_width = width;
+}
+void _fTextInstanceCreateController(struct ftext_instance *instance) {
+    if (!instance) return;
+
+    if (instance->controller) {
+        delete instance->controller;
+    }
+    instance->controller = new ftext_instance_controller;
+}
+
+bool ftext_instance_controller::outsideBoundary() {
+    if (!owner) return false;
+
+    return _fTextInstanceGetSize(owner).x > max_width;
+}
+void ftext_instance_controller::reset() {
+    max_width = 0;
+    shift_x = 0;
+    shift_time = 0;
+    shift_stage = 3;
+}
+void ftext_instance_controller::preDraw(Vector2 position) {
+    if (!owner || max_width <= 0) return;
+
+    if (outsideBoundary()) {
+        Vector2 sz = _fTextInstanceGetSize(owner);
+        float speed = getShiftSpeed();
+        float delta = GetFrameTime();
+        float idle = getIdleTime();
+
+        BeginScissorMode(position.x, position.y, max_width, sz.y + 1);
+        in_scissor_mode = true;
+
+        switch (shift_stage) {
+            case 0: {
+                shift_x += delta * speed;
+                if (sz.x - max_width - shift_x < 0) {
+                    shift_time = 0;
+                    shift_stage = 1;
+                }
+                break;
+            }
+            case 1: {
+                shift_time += delta;
+                if (shift_time > idle) {
+                    shift_stage = 2;
+                    shift_time = 0;
+                }
+                break;
+            }
+            case 2: {
+                shift_x -= delta * speed;
+                if (shift_x < 0) {
+                    shift_x = 0;
+                    shift_stage = 3;
+                    shift_time = 0;
+                }
+                break;
+            }
+            case 3: {
+                shift_time += delta;
+                if (shift_time > idle) {
+                    shift_x = 0;
+                    shift_stage = 0;
+                    shift_time = 0;
+                }
+            }
+        }
+    } else {
+        shift_x = 0;
+    }
+}
+
+void ftext_instance_controller::postDraw() {
+    if (in_scissor_mode) {
+        EndScissorMode();
+    }
+}
+
+float ftext_instance_controller::getIdleTime() {
+    return 3;
+}
+float ftext_instance_controller::getShiftSpeed() {
+    return 8;
 }

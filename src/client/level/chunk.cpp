@@ -143,9 +143,9 @@ static flevel_render_cache &get_cache(flevel *level) {
     std::map<ChunkKey, Chunk> next;
     std::array<unsigned short, 256 * 256> block_ids;
     block_ids.fill(INVALID_BLOCK_ID);
-    fblock_listing listing = _fBlockGetAvailable();
-    for (unsigned short id = 0; id < listing.total; ++id) {
-        const auto &base = listing.blocks[id].base;
+    fblock_listing *listing = _fBlockGetAvailable();
+    for (unsigned short id = 0; id < listing->total; ++id) {
+        const auto &base = listing->blocks[id].base;
         auto &slot = block_ids[base.tile_y * 256 + base.tile_x];
         if (slot == INVALID_BLOCK_ID) slot = id;
     }
@@ -153,13 +153,13 @@ static flevel_render_cache &get_cache(flevel *level) {
     for (unsigned int i = 0; i < level->data_size; ++i) {
         const auto &block = level->objects[i];
         unsigned short id = block_ids[block.base.tile_y * 256 + block.base.tile_x];
-        if (id == BLOCK_AIR) continue;
+        if (id == INVALID_BLOCK_ID || id == BLOCK_AIR) continue;
         int x = block.base.block_x;
         int y = block.base.block_y;
         if (id == BLOCK_START) cache.start = IVector2{x, y};
         auto &chunk = next[{floor_div(y, chunk_size), floor_div(x, chunk_size)}];
-        if (block.light_level) chunk.lights.push_back(chunk.tiles.size());
-        chunk.tiles.push_back({block.base, id, block.light_level, i});
+        if (listing->meta[id].light_level) chunk.lights.push_back(chunk.tiles.size());
+        chunk.tiles.push_back({block.base, id, listing->meta[id].light_level, i});
     }
 
     // Keep chunks reached only by the workbench shadow addressable too.

@@ -9,7 +9,7 @@ unsigned char _fEditorContainsId(struct feditor *editor, unsigned short id) {
 
     for (auto &[x, ys] : editor->objects[layer_id]) {
         for (auto &[y, _obj] : ys) {
-            if (_fBlockIdFromBlock(_obj) == id) {
+            if (_obj.id == id) {
                 return 1;
             }
         }

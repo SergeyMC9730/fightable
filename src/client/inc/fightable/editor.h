@@ -32,6 +32,9 @@ void _fEditorPlaceBlock(struct feditor *editor, unsigned short id, IVector2 pos)
 void _fEditorRequestSave(struct feditor *editor);
 void _fEditorDrawPause(struct feditor *editor);
 
+unsigned short _fEditorOrderToBlockId(struct feditor *editor, unsigned short id);
+unsigned short _fEditorBlockIdToOrder(struct feditor *editor, unsigned short id);
+
 #ifdef __cplusplus
 }
 #endif

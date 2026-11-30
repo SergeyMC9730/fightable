@@ -1,5 +1,5 @@
 
-//          Sergei Baigerov 2024 - 2025.
+//          Sergei Baigerov 2024 - 2026.
 // Distributed under the Boost Software License, Version 1.0.
 //    (See accompanying file LICENSE.txt or copy at
 //          https://www.boost.org/LICENSE_1_0.txt)
@@ -17,45 +17,55 @@ extern "C" {
 
 struct flevel_registry_entry;
 
-typedef struct fblock {
-    // fblock is suitable for rendering
-    struct frendered_object base;
-
+typedef struct fblock_meta {
     // light emit level
     unsigned char light_level;
 
-    // constant namыe of the block
+    // constant name of the block
     // probably will be implemented differently in the future
     const char *name;
 
+    // link to related metaobject
+    unsigned short parent_id;
+
+    unsigned char is_metaobject;
+} fblock_meta;
+
+typedef struct fblock_bitfields {
     // block is a starting position for players
     unsigned char is_start_pos : 1;
     // block is unique (only one per level)
     unsigned char singular : 1;
     // block is passable (player does not collide with it)
     unsigned char passable : 1;
-    // block can generate different variant of itself
-    unsigned char metaobject : 1;
+    // block is being moved on subgrid (subpixel but for the block grid) level
+    unsigned char subgrid_active : 1;
     // block can cause damage
     unsigned char dangerous : 1;
     // reserved for future flags
     unsigned char __reserved__ : 3;
+} fblock_bitfields;
+
+typedef struct fblock {
+    // fblock is suitable for rendering
+    struct frendered_object base;
+
+    unsigned short id;
+
+    signed char subx;
+    signed char suby;
+
+    fblock_bitfields bits;
 
     // registry identifier for this block
     unsigned int registry_id;
-    // link to related metaobject
-    unsigned short parent_id;
+    struct flevel_registry_entry *linked_reg;
     // layer placement
     unsigned short layer_id;
 
-    // level registry entry associated with this block
-    struct flevel_registry_entry *linked_reg;
 } fblock;
 
 #pragma pack(pop)
-
-// id + block_x + block_y + bitflags + parent id + layer id + registry id
-#define BLOCK_SIZE (sizeof(short) + sizeof(short) + sizeof(short) + sizeof(uint8_t) + sizeof(short) + sizeof(short) + sizeof(int))
 
 // create basic block from block id
 struct fblock _fBlockFromId(unsigned short id);
@@ -69,12 +79,16 @@ unsigned short _fBlockIdFromRenderable(struct frendered_object obj);
 struct fblock_listing {
     // array of available blocks
     const struct fblock *blocks;
+    const struct fblock_meta *meta;
+    const short *order;
     // amount of blocks
     unsigned short total;
 };
 
 // get available blocks in the game
-struct fblock_listing _fBlockGetAvailable();
+struct fblock_listing *_fBlockGetAvailable();
+
+int _fBlockInitTable();
 
 // initialize bitfields from compressed 8-bit value
 void _fBlockRecoverBitfield(struct fblock *block, unsigned char original);

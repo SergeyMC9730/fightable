@@ -1,11 +1,12 @@
 
-//          Sergei Baigerov 2024 - 2025.
+//          Sergei Baigerov 2024 - 2026.
 // Distributed under the Boost Software License, Version 1.0.
 //    (See accompanying file LICENSE.txt or copy at
 //          https://www.boost.org/LICENSE_1_0.txt)
 
 #pragma once
 
+#include "fightable/text_instance.hpp"
 #include <fightable/intvec.h>
 #include <fightable/level.h>
 #include <fightable/block.h>
@@ -52,7 +53,8 @@ struct feditor {
     RenderTexture2D menu_overlay = {};
     Vector2 menu_window_size = {};
 
-    fblock_listing block_listing = {};
+    fblock_listing *block_listing = {};
+    unsigned short current_order_id = 0;
     unsigned short current_block_id = 0;
 
     Camera2D camera = {};
@@ -60,14 +62,14 @@ struct feditor {
 
     Texture2D select_block_label = {};
 
-    unsigned char should_process_interactions : 1 = 1;
-    unsigned char should_display_sidebar : 1 = 1;
-    unsigned char should_playback : 1 = 0;
-    unsigned char should_display_selector : 1 = 1;
-    unsigned char f1_lock : 1 = 0;
-    unsigned char swipe_enabled : 1 = 0;
-    unsigned char holded_previosly : 1 = 0;
-    unsigned char hp1 : 1 = 0;
+    unsigned char should_process_interactions : 1;
+    unsigned char should_display_sidebar : 1;
+    unsigned char should_playback : 1;
+    unsigned char should_display_selector : 1;
+    unsigned char f1_lock : 1;
+    unsigned char swipe_enabled : 1;
+    unsigned char held_previosly : 1;
+    unsigned char hp1 : 1;
 
     std::vector<fentity*> entities = {};
 
@@ -87,5 +89,9 @@ struct feditor {
     float test_z = 16;
 
     siv::PerlinNoise perlin = {};
-};
 
+    ftext_instance* object_name_label;
+
+    unsigned short oib(unsigned short id);
+    unsigned short bio(unsigned short id);
+};

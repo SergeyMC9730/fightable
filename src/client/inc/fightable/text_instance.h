@@ -1,5 +1,5 @@
 
-//          Sergei Baigerov 2024 - 2025.
+//          Sergei Baigerov 2024 - 2026.
 // Distributed under the Boost Software License, Version 1.0.
 //    (See accompanying file LICENSE.txt or copy at
 //          https://www.boost.org/LICENSE_1_0.txt)
@@ -35,7 +35,10 @@ struct ftext_instance *_fTextInstanceCreateWithTextMan(const char *text, struct 
 void _fTextInstanceDestroy(struct ftext_instance *instance);
 void _fTextInstanceDraw(struct ftext_instance *instance, Vector2 position);
 Vector2 _fTextInstanceGetSize(struct ftext_instance *instance);
+float _fTextInstanceGetMaxWidth(struct ftext_instance *instance);
 const char *_fTextInstanceGetText(struct ftext_instance *instance);
+void _fTextInstanceSetMaxWidth(struct ftext_instance *instance, float width);
+void _fTextInstanceCreateController(struct ftext_instance *instance);
 
 #ifdef __cplusplus
 }

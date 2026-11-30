@@ -16,7 +16,7 @@ void _fBlockUpdate(struct fblock* block, struct flevel* env) {
     if (!block || !env) return;
 
     // update dangerous block only if we have loaded entities
-    if (block->dangerous && env->entities) {
+    if (block->bits.dangerous && env->entities) {
         // calculate block hitbox
         RLRectangle r = {
             .width = (float)env->tilemap->tile_size.x,

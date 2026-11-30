@@ -438,6 +438,7 @@ set(FIGHTABLE_SRC
     src/client/loader/android/assets.c
     src/client/loader/android/text_input.c
     src/client/loader/android/safe_area.c
+    src/client/etc/random.c
     ${FIGHTABLE_GPU_SRC}
 )
 

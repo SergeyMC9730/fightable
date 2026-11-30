@@ -1,11 +1,9 @@
 
-//          Sergei Baigerov 2024 - 2025.
+//          Sergei Baigerov 2024 - 2026.
 // Distributed under the Boost Software License, Version 1.0.
 //    (See accompanying file LICENSE.txt or copy at
 //          https://www.boost.org/LICENSE_1_0.txt)
 
-#include "fightable/level.h"
-#include "fightable/sound_engine.h"
 #include <fightable/editor.hpp>
 #include <fightable/editor.h>
 #include <fightable/state.h>
@@ -73,6 +71,9 @@ void _fEditorFinishEditorInit(feditor *editor, flevel *lvl) {
     __state.current_ui_menu = UI_MENU_EDITOR;
 
     _fAudioFxSlideVolume(&__state.sound_engine, __state.config.volume_slider.progress, 0.5f);
+
+    editor->object_name_label = _fTextInstanceCreateWithTextMan("None", &__state.text_manager);
+    _fTextInstanceSetMaxWidth(editor->object_name_label, _fTextMeasure(&__state.text_manager, "AAAAA").x);
 }
 
 void _fEditorOnFileSelected(struct nt_file_selector_menu *ctx, const char *path) {
@@ -97,6 +98,15 @@ void _fEditorOnFileSelected(struct nt_file_selector_menu *ctx, const char *path)
 
 struct feditor *_fEditorCreateExt(unsigned char with_file_dialog) {
     feditor *editor = new feditor;
+
+    editor->should_process_interactions = 1;
+    editor->should_display_sidebar = 1;
+    editor->should_playback = 1;
+    editor->should_display_selector = 0;
+    editor->f1_lock = 0;
+    editor->swipe_enabled = 0;
+    editor->held_previosly = 0;
+    editor->hp1 = 0;
 
     editor->current_block_id = 0;
     editor->current_layer = -1;

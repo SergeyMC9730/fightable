@@ -4,7 +4,6 @@
 //    (See accompanying file LICENSE.txt or copy at
 //          https://www.boost.org/LICENSE_1_0.txt)
 
-#include "raylib.h"
 #define WITH_PLACEHOLDERS
 
 #include <fightable/editor.hpp>
@@ -18,7 +17,6 @@
 #include <cmath>
 #include <algorithm>
 #include <optional>
-#include <string>
 #include <fightable/renderer.h>
 #include <fightable/intvec.h>
 #include <fightable/player.h>
@@ -213,7 +211,7 @@ void _fEditorDraw(struct feditor *editor) {
         }
 
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            editor->holded_previosly = 0;
+            editor->held_previosly = 0;
         }
 
         if (__state.ui_mode == PU_MOBILE) {
@@ -257,7 +255,7 @@ void _fEditorDraw(struct feditor *editor) {
                 Vector2 mdelta = pointer_delta;
 
                 if (mdelta.x != 0.f || mdelta.y != 0.f) {
-                    editor->holded_previosly = 1;
+                    editor->held_previosly = 1;
                 }
 
                 mdelta.x /= __state.window_scale / speed;
@@ -274,7 +272,7 @@ void _fEditorDraw(struct feditor *editor) {
                     Vector2 mdelta = pointer_delta;
 
                     if (mdelta.x != 0.f || mdelta.y != 0.f) {
-                        editor->holded_previosly = 1;
+                        editor->held_previosly = 1;
                     }
 
                     mdelta.x /= __state.window_scale / speed;
@@ -286,7 +284,7 @@ void _fEditorDraw(struct feditor *editor) {
             }
         }
         if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && editor->pointer_started_on_canvas &&
-            !editor->swipe_enabled && !editor->holded_previosly && !mouse_out_of_bounds) {
+            !editor->swipe_enabled && !editor->held_previosly && !mouse_out_of_bounds) {
             _fEditorPlaceBlock(editor, editor->current_block_id, selected_block_pos);
         }
         if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) editor->pointer_started_on_canvas = false;
@@ -353,6 +351,8 @@ void _fEditorDraw(struct feditor *editor) {
             current_position_y += 2 + __state.tilemap->tile_size.y;
         }
 
+
+
         Color grad_black = {130, 130, 130, 0};
         Color grad_gray = GRAY;
 
@@ -371,7 +371,8 @@ void _fEditorDraw(struct feditor *editor) {
         snprintf(buf, 8, "%d", (int)editor->current_block_id);
 
         _fTextDraw(&__state.text_manager, buf, {blackbox_startx + 15, blackbox_starty + 38}, GRAY, 1);
-        _fTextDraw(&__state.text_manager, block.name, {blackbox_startx + 28, blackbox_starty + 38}, LIGHTGRAY, 1);
+        // _fTextDraw(&__state.text_manager, block.name, {blackbox_startx + 28, blackbox_starty + 38}, LIGHTGRAY, 1);
+        _fTextInstanceDraw(editor->object_name_label, {blackbox_startx + 28.f, blackbox_starty + 38.f});
 
         DrawRectangleGradientH(blackbox_startx, blackbox_starty + 46, space / 2, 1, grad_black, grad_gray);
         DrawRectangleGradientH(blackbox_startx + (space / 2), blackbox_starty + 46, space / 2, 1, grad_gray, grad_black);
@@ -428,6 +429,9 @@ void _fEditorDraw(struct feditor *editor) {
 
                     if (_fButtonDraw(&btn) || IsKeyPressed(KEY_F1)) {
                         IVector2 pos = _fEditorGetPosOfFirstId(editor, BLOCK_START);
+
+                        _fLevelLightSourceClear(editor->level);
+                        _fLevelLightSourceLoad(editor->level);
 
                         editor->should_display_sidebar = false;
                         editor->should_process_interactions = false;
@@ -669,9 +673,10 @@ void _fEditorDraw(struct feditor *editor) {
             }
             _fTilemapDrawMegatileScaled(editor->level->tilemap, {(int)back.x - 15, (int)back.y - 15}, btn_tile_offset, {2, 2}, 0, 0, WHITE, 5);
             _fTilemapDrawScaled(editor->level->tilemap, {(int)back.x + 5, (int)back.y + 5 - mouse_button_down}, {28, 6}, 0, 0, WHITE, 5);
-            for (int i = 0; i < editor->block_listing.total; i++) {
-                fblock block = editor->block_listing.blocks[i];
-                if (block.parent_id == 0) {
+            for (int i = 0; i < editor->block_listing->total; i++) {
+                int real_id = editor->block_listing->order[i];
+                fblock block = editor->block_listing->blocks[real_id];
+                if (editor->block_listing->meta[real_id].parent_id == 0) {
                     if (blocks_count > 0) {
                         cur_blocks_pos.x += 100;
                     }
@@ -702,4 +707,21 @@ void _fEditorDraw(struct feditor *editor) {
     // ccc.a = 64;
     // _fRectDraw((RLRectangle) { 32, 32, 50, 16 }, YELLOW, ORANGE, ccc);
     // _fLevelDrawPixelated(&editor->level, (IRectangle) { 32 + 1, 32 + 1, 50 - 1, 16 - 1 });
+}
+
+unsigned short _fEditorOrderToBlockId(struct feditor *editor, unsigned short id) {
+    if (!editor) return INVALID_BLOCK_ID;
+    if (id >= editor->block_listing->total) return INVALID_BLOCK_ID;
+
+    return editor->block_listing->order[id];
+}
+unsigned short _fEditorBlockIdToOrder(struct feditor *editor, unsigned short id) {
+    return _fEditorOrderToBlockId(editor, id);
+}
+
+unsigned short feditor::oib(unsigned short id) {
+    return _fEditorOrderToBlockId(this, id);
+}
+unsigned short feditor::bio(unsigned short id) {
+    return _fEditorBlockIdToOrder(this, id);
 }

@@ -19,8 +19,9 @@ void _fLevelDestroy(struct flevel* level, unsigned char level_allocated, unsigne
     if (level->entities && entities_allocated) RSBDestroy_fentity(level->entities);
     if (level->block_entries) {
         for (unsigned int i = 0; i < level->block_entries->len; i++) {
-            nbt_tag_t *entry = level->block_entries->objects[i].entry;
+            nbt_tag_t *entry = level->block_entries->objects[i]->entry;
             if (entry) nbt_free_tag(entry);
+            free(level->block_entries->objects[i]);
         }
         RSBDestroy_lre(level->block_entries);
     }

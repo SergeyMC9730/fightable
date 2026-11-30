@@ -52,7 +52,7 @@ bool _fLevelSave(const struct flevel* level, const char* filename) {
         TraceLog(LOG_INFO, "Amount of block entries: %d", level->block_entries->len);
 
         for (unsigned int i = 0; i < level->block_entries->len; i++) {
-            auto e = level->block_entries->objects[i];
+            auto &e = *level->block_entries->objects[i];
             GenericTools::addVectors(&output, GenericTools::valueToVector(e.id));
 
             nbt__write_stream_t write_stream;
@@ -69,7 +69,7 @@ bool _fLevelSave(const struct flevel* level, const char* filename) {
         }
 
         // for (unsigned int i = 0; i < level->block_entries->len; i++) {
-        //     auto e = level->block_entries->objects[i];
+        //     auto &e = *level->block_entries->objects[i];
         //     GenericTools::addVectors(&output, GenericTools::valueToVector(e.id));
 
         //     unsigned int l = 0;

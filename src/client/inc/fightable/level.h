@@ -45,7 +45,8 @@ struct flevel_registry_entry {
 struct flevel_render_cache;
 
 RSB_ARRAY_DEF_GEN(struct flevel_light_source, _lls);
-RSB_ARRAY_DEF_GEN(struct flevel_registry_entry, _lre);
+typedef struct flevel_registry_entry *flevel_registry_entry_ptr;
+RSB_ARRAY_DEF_GEN(flevel_registry_entry_ptr, _lre);
 
 struct flevel {
     struct fblock *objects;
@@ -139,6 +140,9 @@ bool _fLevelDrawCachedMap(struct flevel *level, IRectangle frame, IVector2 *star
 Color _fLevelMapColor(unsigned short id);
 
 void _fLevelPerformBasicSpawn(struct flevel *level, unsigned char full_reset);
+
+void _fLevelLightSourceLoad(struct flevel *level);
+void _fLevelLightSourceClear(struct flevel *level);
 
 #ifdef __cplusplus
 }
