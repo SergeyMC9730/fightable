@@ -179,7 +179,11 @@ void _fTextInstanceCreatePrivate(struct ftext_instance *instance) {
     struct ftext_instance_entry e = {};
 
     tmp = _fCopyStringWithLen(current_text_start, strlen(temp_buffer));
-    e.text = tmp;
+    if (tmp == NULL) {
+        e.text = "";
+    } else {
+        e.text = tmp;
+    }
     e.color_a = current_text_colorA;
     e.color_b = current_text_colorB;
     e.command = current_command;
